@@ -9,9 +9,10 @@ import {
   type Updater,
 } from '@tanstack/react-table';
 import {
-  CheckCircle2, ChevronLeft, ChevronRight, ImagePlus, Loader2, Package, Pencil, Plus,
+  CheckCircle2, ChevronLeft, ChevronRight, Eye, ImagePlus, Loader2, Package, Pencil, Plus,
   RotateCcw, Search, Star, Trash2, TriangleAlert, X,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import {
   createProduct, deleteProduct, deleteProductImage, fetchCategories, fetchProduct,
   fetchProducts, setPrimaryProductImage, updateProduct, uploadProductImages,
@@ -20,10 +21,10 @@ import {
 import { ApiError } from '@/api/http';
 import type { Category, Product, ProductImage, ProductInput } from '@/types';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { formatDate, formatMoney, formatNumber } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { StatusBadge } from '@/components/ui/Badge';
+import { Badge, StatusBadge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 
 const PAGE_SIZES = [10, 20, 50];
@@ -697,22 +698,181 @@ function DeleteProductModal({
   );
 }
 
+function ViewProductModal({
+  productId,
+  onClose,
+  onEdit,
+}: {
+  productId: number | null;
+  onClose: () => void;
+  onEdit: (id: number) => void;
+}) {
+  const [activeImage, setActiveImage] = useState(0);
+  const detailQuery = useQuery({
+    queryKey: ['products', 'detail', productId],
+    queryFn: ({ signal }) => fetchProduct(productId as number, signal),
+    enabled: productId !== null,
+    staleTime: 0,
+  });
+
+  useEffect(() => {
+    setActiveImage(0);
+  }, [productId]);
+
+  if (productId === null) return null;
+  const product = detailQuery.data?.data;
+  const images = product?.images ?? [];
+  const shown = images.length > 0 ? Math.min(activeImage, images.length - 1) : 0;
+  const active = images[shown];
+
+  return (
+    <Modal
+      open
+      size="lg"
+      title="Product details"
+      subtitle={product ? product.slug : 'Loading…'}
+      onClose={onClose}
+      footer={(
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onClose}>Close</button>
+          {product ? (
+            <button type="button" className="btn btn--primary" onClick={() => onEdit(product.id)}>
+              <Pencil size={15} /> Edit product
+            </button>
+          ) : null}
+        </>
+      )}
+    >
+      {detailQuery.isError ? (
+        <div className="alert alert--error" role="alert">
+          <TriangleAlert size={17} />
+          <div>
+            <strong>Could not load the product</strong>
+            <span>{errorText(detailQuery.error)}</span>
+          </div>
+        </div>
+      ) : !product ? (
+        <div className="modal__loading"><Loader2 size={16} className="spin" /> Loading product…</div>
+      ) : (
+        <div className="pv">
+          <div className="pv__gallery">
+            <div className="pv__main">
+              {active ? <img src={active.path} alt={active.altText ?? product.name} /> : <Package size={38} />}
+            </div>
+            {images.length > 1 ? (
+              <div className="pv__thumbs">
+                {images.map((image, index) => (
+                  <button
+                    key={image.id}
+                    type="button"
+                    className={`pv__thumb ${index === shown ? 'is-active' : ''}`}
+                    onClick={() => setActiveImage(index)}
+                    aria-label={`Show image ${index + 1} of ${product.name}`}
+                  >
+                    <img src={image.path} alt={image.altText ?? ''} />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="pv__head">
+            <StatusBadge status={product.status} />
+            {product.isFeatured ? (
+              <Badge tone="warning"><Star size={12} /> Featured</Badge>
+            ) : null}
+            {product.category ? <Badge tone="info">{product.category.name}</Badge> : null}
+          </div>
+
+          <h3 className="pv__title">{product.name}</h3>
+
+          <div className="pv__price">
+            <strong>{formatMoney(product.price)}</strong>
+            {product.comparePrice ? <s>{formatMoney(product.comparePrice)}</s> : null}
+            {product.comparePrice && product.comparePrice > product.price ? (
+              <Badge tone="danger">
+                -{Math.round(((product.comparePrice - product.price) / product.comparePrice) * 100)}%
+              </Badge>
+            ) : null}
+          </div>
+
+          <dl className="pv__meta">
+            <div className="pv__fact">
+              <dt>Stock</dt>
+              <dd>
+                {product.stock === 0 ? (
+                  <Badge tone="danger"><span className="badge__dot" /> Out of stock</Badge>
+                ) : product.stock <= 5 ? (
+                  <Badge tone="warning"><span className="badge__dot" /> Only {formatNumber(product.stock)} left</Badge>
+                ) : (
+                  <strong>{formatNumber(product.stock)} units</strong>
+                )}
+              </dd>
+            </div>
+            <div className="pv__fact">
+              <dt>SKU</dt>
+              <dd><span className="mono">{product.sku ?? '—'}</span></dd>
+            </div>
+            <div className="pv__fact">
+              <dt>Category</dt>
+              <dd>{product.category?.name ?? 'Uncategorised'}</dd>
+            </div>
+            <div className="pv__fact">
+              <dt>Images</dt>
+              <dd>{product.imageCount}</dd>
+            </div>
+            <div className="pv__fact">
+              <dt>Created</dt>
+              <dd>{formatDateTime(product.createdAt)}</dd>
+            </div>
+            <div className="pv__fact">
+              <dt>Updated</dt>
+              <dd>{formatDateTime(product.updatedAt)}</dd>
+            </div>
+          </dl>
+
+          <div className="pv__section">
+            <h4>Short description</h4>
+            <p>{product.shortDescription || '—'}</p>
+          </div>
+          <div className="pv__section">
+            <h4>Description</h4>
+            <p>{product.description || '—'}</p>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                   Page                                     */
 /* -------------------------------------------------------------------------- */
 
 export default function ProductsPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [searchInput, setSearchInput] = useState('');
   const debouncedSearch = useDebouncedValue(searchInput, 350);
   const [statusFilter, setStatusFilter] = useState<'' | 'published' | 'draft'>('');
-  const [categoryFilter, setCategoryFilter] = useState('');
+  // Category filter lives in the URL (?category=<id>) so links from the categories
+  // page (and reloads) land on the right filtered list.
+  const categoryFilter = searchParams.get('category') ?? '';
+  const setCategoryFilter = (value: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set('category', value);
+      else next.delete('category');
+      return next;
+    }, { replace: true });
+  };
   const [stockFilter, setStockFilter] = useState<'' | 'in_stock' | 'low_stock' | 'out_of_stock'>('');
   const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }]);
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [viewingId, setViewingId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; title: string; text: string } | null>(null);
 
@@ -770,6 +930,7 @@ export default function ProductsPage() {
     setEditingId(null);
     setFormOpen(true);
   };
+  const openView = (id: number) => setViewingId(id);
   const openEdit = (id: number) => {
     setEditingId(id);
     setFormOpen(true);
@@ -844,11 +1005,20 @@ export default function ProductsPage() {
     columnHelper.display({
       id: 'actions',
       header: '',
-      size: 96,
+      size: 132,
       cell: (info) => {
         const product = info.row.original;
         return (
           <div className="row-actions">
+            <button
+              type="button"
+              className="icon-btn icon-btn--sm"
+              onClick={() => openView(product.id)}
+              title={`View ${product.name}`}
+              aria-label={`View ${product.name}`}
+            >
+              <Eye size={15} />
+            </button>
             <button
               type="button"
               className="icon-btn icon-btn--sm"
@@ -1080,6 +1250,15 @@ export default function ProductsPage() {
         categories={categoriesQuery.data?.data ?? []}
         onClose={closeForm}
         onSaved={onSaved}
+      />
+
+      <ViewProductModal
+        productId={viewingId}
+        onClose={() => setViewingId(null)}
+        onEdit={(id) => {
+          setViewingId(null);
+          openEdit(id);
+        }}
       />
 
       <DeleteProductModal

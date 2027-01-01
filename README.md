@@ -283,6 +283,13 @@ Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` 
 - **Products stock status** — the products toolbar has a stock filter (All stock / In stock / Low stock ≤ 5 units /
   Out of stock) backed by `stock_status`; the Stock column shows units or “Out of stock”, and the product form label
   explains that stock units = 0 makes the product unbuyable.
+- **Products view (eye) + Edit / Delete** — every product row has View (eye), Edit (pencil) and Delete (trash).
+  View opens a read-only **Product details** dialog (image gallery with thumbnails, status/featured/category badges,
+  price + compare + discount, stock badge, SKU, image count, created/updated, short description, description) with
+  an **Edit product** shortcut.
+- **Categories → View products** — each category row’s product count is a link with an eye icon to
+  `/admin/products?category=<id>`; the products page keeps the category filter in the URL (`?category=`) and
+  filtering by a department also matches products in its subcategories (same rule as the storefront).
 - **Settings** — placeholder panel describing what will be built next.
 - `VITE_API_BASE_URL` can override the default `/api/v1` base URL (public build-time value only).
 

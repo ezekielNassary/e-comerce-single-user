@@ -48,10 +48,18 @@ export async function listProducts(queryParams = {}) {
   const { page, limit, offset } = parsePagination(queryParams, { defaultLimit: 10, maxLimit: 100 });
   const { sort, order } = parseSort(queryParams, SORTABLE, 'created_at');
 
+  const categoryId = Number.parseInt(queryParams.category_id, 10) || null;
+  // Filtering by a department also matches its subcategories (same rule as the storefront).
+  let categoryIds;
+  if (categoryId) {
+    const children = await categoryModel.findChildren(categoryId);
+    categoryIds = [categoryId, ...children.map((child) => child.id)];
+  }
+
   const filters = {
     search: typeof queryParams.search === 'string' ? queryParams.search.trim().slice(0, 120) : '',
     status: ['draft', 'published'].includes(queryParams.status) ? queryParams.status : '',
-    categoryId: Number.parseInt(queryParams.category_id, 10) || null,
+    categoryIds,
     stockStatus: ['in_stock', 'out_of_stock', 'low_stock'].includes(queryParams.stock_status) ? queryParams.stock_status : '',
   };
 

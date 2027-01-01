@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createColumnHelper, getCoreRowModel, useReactTable } from '@tanstack/react-table';
-import { CheckCircle2, FolderTree, Loader2, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Eye, FolderTree, Loader2, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   createCategory, deleteCategory, fetchCategories, updateCategory,
 } from '@/api/catalog';
@@ -434,13 +435,19 @@ export default function CategoriesPage() {
     }),
     columnHelper.accessor('productCount', {
       header: 'Products',
-      size: 170,
+      size: 210,
       cell: (info) => {
         const row = info.row.original;
         return (
-          <span className="cell-soft nowrap">
-            {formatNumber(row.publishedCount)} published / {formatNumber(row.productCount)} total
-          </span>
+          <Link
+            className="cat-products-link"
+            to={`/admin/products?category=${row.id}`}
+            title={`View products in ${row.name}`}
+            aria-label={`View products in ${row.name}`}
+          >
+            <Eye size={14} />
+            <span>{formatNumber(row.publishedCount)} published / {formatNumber(row.productCount)} total</span>
+          </Link>
         );
       },
     }),
