@@ -5,7 +5,7 @@ interface ModalProps {
   open: boolean;
   title: string;
   subtitle?: string;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;

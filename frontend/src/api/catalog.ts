@@ -1,5 +1,7 @@
-import { apiDelete, apiGet, apiPatch, apiPost, type QueryValue } from './http';
-import type { Category, CategoryInput, CategoryListResponse, ProductListResponse, ProductStatus } from '@/types';
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload, type QueryValue } from './http';
+import type {
+  Category, CategoryInput, CategoryListResponse, Product, ProductImage, ProductInput, ProductListResponse, ProductStatus,
+} from '@/types';
 
 export type ProductSortKey = 'name' | 'price' | 'stock' | 'status' | 'created_at' | 'updated_at';
 
@@ -24,6 +26,36 @@ export function fetchProducts(params: ProductParams, signal?: AbortSignal): Prom
     order: params.order,
   };
   return apiGet<ProductListResponse>('/products', query, signal);
+}
+
+export function fetchProduct(id: number, signal?: AbortSignal): Promise<{ data: Product }> {
+  return apiGet<{ data: Product }>(`/products/${id}`, undefined, signal);
+}
+
+export function createProduct(payload: ProductInput): Promise<{ data: Product }> {
+  return apiPost<{ data: Product }>('/products', payload);
+}
+
+export function updateProduct(id: number, payload: ProductInput): Promise<{ data: Product }> {
+  return apiPatch<{ data: Product }>(`/products/${id}`, payload);
+}
+
+export function deleteProduct(id: number): Promise<{ ok: boolean; id: number }> {
+  return apiDelete<{ ok: boolean; id: number }>(`/products/${id}`);
+}
+
+export function uploadProductImages(productId: number, files: File[]): Promise<{ data: ProductImage[] }> {
+  const formData = new FormData();
+  files.forEach((file) => formData.append('images', file));
+  return apiUpload<{ data: ProductImage[] }>(`/products/${productId}/images`, formData);
+}
+
+export function deleteProductImage(productId: number, imageId: number): Promise<{ data: ProductImage[] }> {
+  return apiDelete<{ data: ProductImage[] }>(`/products/${productId}/images/${imageId}`);
+}
+
+export function setPrimaryProductImage(productId: number, imageId: number): Promise<{ data: ProductImage[] }> {
+  return apiPatch<{ data: ProductImage[] }>(`/products/${productId}/images/${imageId}/primary`, {});
 }
 
 export function fetchCategories(signal?: AbortSignal): Promise<CategoryListResponse> {

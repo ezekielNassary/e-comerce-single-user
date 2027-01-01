@@ -19,6 +19,14 @@ function translateError(err) {
     return new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
   }
 
+  // multer (multipart upload) failures
+  if (err && err.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') return new ApiError(413, 'IMAGE_TOO_LARGE', 'Each image must be 5 MB or smaller');
+    if (err.code === 'LIMIT_FILE_COUNT') return new ApiError(400, 'TOO_MANY_IMAGES', 'Upload at most 8 images at a time');
+    if (err.code === 'LIMIT_UNEXPECTED_FILE') return new ApiError(400, 'UNEXPECTED_FIELD', 'Attach images in the "images" field (up to 8 per upload)');
+    return new ApiError(400, 'UPLOAD_ERROR', err.message || 'Image upload failed');
+  }
+
   // mysql2 driver errors
   switch (err && err.code) {
     case 'ER_DUP_ENTRY':

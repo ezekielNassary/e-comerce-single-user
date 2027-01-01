@@ -2,7 +2,7 @@
 
 Single-user e-commerce — a **Node.js + Express + MySQL** API with a **Vite + React + TypeScript** frontend (port 5173): a **public landing page at `/`**, an **admin login at `/auth/admin/login`**, and a protected **admin dashboard under `/admin/*`** built with TanStack Query + TanStack Table. The frontend builds into `api/dist`, which the backend serves with SPA fallback on one port.
 
-> Status: **IKI storefront + category CRUD** — the public landing is now a faithful IKI Group storefront (Electro-style home: topbar, header, All Departments menu, hero slider, promos, deals, product grid with live filters, brands, footer) on port 5173; admin authentication (bcrypt + JWT) protects `/admin/*`; categories can be created, edited, reordered, hidden and deleted from `/admin/categories`. The 5 departments + 29 subcategories from the IKI taxonomy are imported. Product CRUD (with multi-image upload / publish), orders, customers and settings come next.
+> Status: **storefront + products & categories CRUD** — the public landing is a faithful IKI Group storefront on port 5173; admin authentication (bcrypt + JWT) protects `/admin/*`; categories (34 IKI departments + subcategories) and products can be created, edited, published/drafted and deleted from the admin, including **multi-image upload** (up to 8 photos per product, primary image selection) with files stored under `api/uploads/products/`. Next: orders, customers and store settings.
 
 ---
 
@@ -32,7 +32,7 @@ e-comerce-single-user/
 │   │   ├── create-admin.js       `npm run admin:create` — create admin / reset password
 │   │   ├── import-iki-categories.js  `npm run categories:import-iki` — 5 departments + 29 subcategories
 │   │   └── health-check.js       `npm run health` → exits non-zero when not ready
-│   ├── uploads/                  user uploads (served at /uploads, gitignored except .gitkeep)
+│   ├── uploads/products/         product images written by multer, served at /uploads/products/… (gitignored)
 │   ├── dist/                     built admin dashboard (frontend build output, gitignored)
 │   └── src/
 │       ├── index.js              listen, graceful shutdown, PM2 ready signal
@@ -43,7 +43,7 @@ e-comerce-single-user/
 │       ├── controllers/          auth, storefront, product, category, status
 │       ├── services/             auth (bcrypt/JWT), storefront, product, category (validation, pagination, DTOs)
 │       ├── models/               adminUser.model.js, product.model.js, category.model.js (parameterised SQL)
-│       ├── middlewares/          requireAdmin.js (bearer token guard), requestId.js, error.js (404 + error envelope)
+│       ├── middlewares/          requireAdmin.js (bearer token guard), upload.js (multer image uploads), requestId.js, error.js
 │       └── utils/                ApiError, logger, asyncHandler, pagination helpers
 └── frontend/                     public landing + admin dashboard (Vite + React + TypeScript)
     ├── vite.config.ts            port 5173, proxies /api /uploads /health → :4004, build → ../api/dist
@@ -155,6 +155,13 @@ The pool is created lazily, so the API still boots (and fails readiness honestly
 | GET | `/api/v1/storefront/products` | public | **published only**; `limit` (default 8, max 60), `page`, `search`, `category` (slug, includes its subcategories) or `category_id`, `on_sale=1`, `featured=1`, `sort` (`created_at`\|`name`\|`price`\|`featured`) |
 | GET | `/api/v1/storefront/categories` | public | active categories (flat, with `parentId`) + published counts |
 | GET | `/api/v1/products` | admin | paginated list. Query: `page` (default 1), `limit` (default 10, max 100), `search` (name/sku/slug), `status` (`draft`\|`published`), `category_id`, `sort` (`created_at`\|`updated_at`\|`name`\|`price`\|`stock`\|`status`), `order` (`asc`\|`desc`) |
+| POST | `/api/v1/products` | admin | create — `{ name*, price*, slug?, sku?, category_id?, compare_price?, stock?, status?, is_featured?, short_description?, description? }` (`201`); slug auto-generated & unique, SKU unique (`409 SKU_TAKEN`, `409 SLUG_TAKEN`) |
+| GET | `/api/v1/products/:id` | admin | full product incl. `description` + `images[]` (`{ id, path, altText, sortOrder, isPrimary }`) |
+| PATCH/PUT | `/api/v1/products/:id` | admin | partial update (any of the create fields) |
+| DELETE | `/api/v1/products/:id` | admin | deletes product, `product_images` rows (cascade) and the image files |
+| POST | `/api/v1/products/:id/images` | admin | multipart, field **`images`** (repeatable): up to 8 files, 5 MB each, JPG/PNG/WEBP/GIF. First image becomes primary; returns `{ data: images[] }` (`201`). Errors: `413 IMAGE_TOO_LARGE`, `400 TOO_MANY_IMAGES`/`UNEXPECTED_FIELD`, `415 UNSUPPORTED_MEDIA_TYPE`, `422` when no file is attached |
+| DELETE | `/api/v1/products/:id/images/:imageId` | admin | removes a single image (file + row); deleting the primary promotes the next image |
+| PATCH | `/api/v1/products/:id/images/:imageId/primary` | admin | marks that image as the product's primary image |
 | GET | `/api/v1/categories` | admin | categories with `productCount` / `publishedCount` |
 | POST | `/api/v1/categories` | admin | create — `{ name*, slug?, description?, parent_id?, is_active?, sort_order? }` (`201`) |
 | PATCH/PUT | `/api/v1/categories/:id` | admin | partial update; slug auto-slugged/unique when omitted on create |
@@ -213,12 +220,20 @@ Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` 
   as `Authorization: Bearer` by `api/http.ts`; sign out clears it and the query cache.
 - **Shell** — `AdminLayout` with a dark sidebar (Dashboard, Products, Categories, Orders, Customers, Settings, all under `/admin/*`), sticky topbar with page title, live API status pill (`/health/ready`, polled every 30 s), signed-in admin name/email and a sign-out button. Sidebar collapses into a slide-over drawer below 1024px.
 - **Dashboard** — live counters from the API (total / published / draft products, categories), roadmap + wired checklist, current endpoint list.
-- **Products** — TanStack Query + TanStack Table, fully server-side:
+- **Products (full CRUD)** — TanStack Query + TanStack Table, fully server-side:
   - pagination (`page`, `limit`) with 10 / 20 / 50 rows per page and Prev/Next pager
-  - debounced search (name, SKU, slug), status filter, category filter
+  - debounced search (name, SKU, slug), status filter, category filter (subcategories indented)
   - sortable columns (product name, price, stock, created date) via the API's whitelisted sort
   - loading / empty / error states; stale-while-refetch keeps the previous page visible while loading
-  - Add / Edit / Delete buttons are present but disabled until the CRUD step
+  - **Add product** opens a modal form: name (auto slug preview), SKU, category (departments with
+    subcategories grouped), status (draft / published), price, compare-at price, stock, Featured toggle,
+    short description, description and an **image manager**: pick up to 8 images (JPG/PNG/WEBP/GIF,
+    5 MB each) with instant previews and per-file validation; new files upload right after the product is
+    saved. **Edit** loads the full product detail (description + existing images) and adds make-primary,
+    delete-image and add-more images on top of the same fields. Row actions also delete the product behind
+    a confirmation dialog. Server validation errors (duplicate SKU/slug, missing price, upload limits) show
+    inline in the modal; success notices appear above the toolbar, and the table, storefront queries and
+    category counters are invalidated automatically.
 - **Categories (full CRUD)** — tree-ordered table (departments followed by their subcategories) with
   parent, slug, published/total products, status, sort order and created date. **Add category** opens a
   modal form (name, auto slug preview, parent select limited to root departments, sort order, Active toggle,
@@ -234,11 +249,10 @@ Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` 
 
 ## 6. Next steps
 
-1. **Products CRUD** — create/edit/delete/publish endpoints, slug + SKU handling, **multiple image upload** (multer → `api/uploads/products/`, `product_images` rows, primary image + ordering), admin form in the frontend. Assigning products to the new subcategories will also populate their storefront counts.
-2. **Orders & customers** — schema (orders, order_items, customers), list + detail views, status management.
-3. **Store settings** — store profile, currency, delivery/payment settings.
-4. **Storefront expansion** — product detail pages, category landing pages, cart + checkout on top of `/api/v1/storefront` (the IKI storefront is the reference).
-5. **Auth hardening** — move the token to an httpOnly cookie (or add refresh tokens), add login rate limiting and a change-password screen in Settings.
+1. **Orders & customers** — schema (orders, order_items, customers), list + detail views, status management.
+2. **Store settings** — store profile, currency, delivery/payment settings.
+3. **Storefront expansion** — product detail pages, category landing pages, cart + checkout on top of `/api/v1/storefront` (the IKI storefront is the reference).
+4. **Auth hardening** — move the token to an httpOnly cookie (or add refresh tokens), add login rate limiting and a change-password screen in Settings.
 
 ---
 

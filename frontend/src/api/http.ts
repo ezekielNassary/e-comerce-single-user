@@ -86,3 +86,29 @@ export function apiPatch<T>(path: string, body?: unknown, signal?: AbortSignal):
 export function apiDelete<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { method: 'DELETE', signal });
 }
+
+/** Multipart upload (do not set Content-Type — the browser adds the boundary). */
+export async function apiUpload<T>(path: string, formData: FormData, signal?: AbortSignal): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { method: 'POST', headers, body: formData, signal });
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the API. Is the backend running?');
+  }
+
+  const parsed = (await response.json().catch(() => null)) as
+    | (T & { error?: { code?: string; message?: string } })
+    | null;
+
+  if (!response.ok) {
+    const code = parsed?.error?.code || 'UPLOAD_FAILED';
+    const message = parsed?.error?.message || `Upload failed with status ${response.status}`;
+    throw new ApiError(response.status, code, message);
+  }
+  return parsed as T;
+}

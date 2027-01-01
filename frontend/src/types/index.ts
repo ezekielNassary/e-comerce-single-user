@@ -5,12 +5,23 @@ export interface CategoryRef {
 
 export type ProductStatus = 'draft' | 'published';
 
+export interface ProductImage {
+  id: number;
+  path: string;
+  altText: string | null;
+  sortOrder: number;
+  isPrimary: boolean;
+  createdAt: string;
+}
+
 export interface Product {
   id: number;
   name: string;
   slug: string;
   sku: string | null;
   shortDescription: string | null;
+  description?: string | null;
+  images?: ProductImage[];
   price: number;
   comparePrice: number | null;
   stock: number;
@@ -21,6 +32,20 @@ export interface Product {
   imageCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProductInput {
+  name: string;
+  slug?: string;
+  sku?: string | null;
+  category_id?: number | null;
+  price: number | string;
+  compare_price?: number | string | null;
+  stock?: number | string;
+  status?: ProductStatus;
+  is_featured?: boolean;
+  short_description?: string | null;
+  description?: string | null;
 }
 
 export interface PaginationMeta {
