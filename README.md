@@ -93,8 +93,10 @@ cp api/.env.example api/.env     # then edit DB_PASSWORD, JWT_SECRET if needed
 npm run db:setup             # applies api/database/schema.sql
 npm run seed                 # 5 categories + 27 demo products + default admin
 ```
-`npm run seed` creates the first admin **`admin@example.com` / `Admin@12345`** (override with
-`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `api/.env`). Change it any time:
+Admin credentials live in `api/.env` (`ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) — `npm run seed`
+creates the first admin from them (the committed local values are **`admin@example.com` / `Admin@12345`**
+and the same values are in `api/.env.example` as placeholders). `npm run admin:create` also reads them.
+Change the password any time:
 ```bash
 npm --prefix api run admin:create -- --name "Store Administrator" --email admin@example.com --password "YourStrong@Pass" --reset
 ```
