@@ -40,6 +40,12 @@ export async function query(sql, params = []) {
   return rows;
 }
 
+/** Run a write statement and return the mysql2 OkPacket (insertId, affectedRows…). */
+export async function execute(sql, params = []) {
+  const [result] = await getPool().execute(sql, params);
+  return result;
+}
+
 /** Ping MySQL and return the round-trip latency in ms. */
 export async function ping() {
   const started = process.hrtime.bigint();

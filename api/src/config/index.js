@@ -10,7 +10,7 @@ export const API_ROOT = path.resolve(__dirname, '../..');
 // Load .env by absolute path so PM2 / npm scripts work from any cwd.
 dotenv.config({ path: path.join(API_ROOT, '.env') });
 
-const requiredKeys = ['PORT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
+const requiredKeys = ['PORT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'JWT_SECRET'];
 const missing = requiredKeys.filter((key) => !process.env[key]);
 if (missing.length) {
   throw new Error(`Missing required environment variable(s): ${missing.join(', ')}. Copy api/.env.example to api/.env and fill it in.`);
@@ -34,5 +34,6 @@ export const config = {
   /** Vite builds the admin dashboard into api/dist by default. */
   frontendDist: resolveFromApiRoot(process.env.FRONTEND_DIST, 'dist'),
   uploadDir: resolveFromApiRoot(process.env.UPLOAD_DIR, 'uploads'),
-  jwtSecret: process.env.JWT_SECRET || '',
+  jwtSecret: process.env.JWT_SECRET,
+  adminSessionTtl: process.env.ADMIN_SESSION_TTL || '12h',
 };

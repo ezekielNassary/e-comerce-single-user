@@ -1,4 +1,5 @@
 /** Tiny typed fetch wrapper around the API (`/api/v1` by default, proxied by Vite in dev). */
+import { getToken } from '@/lib/auth';
 
 const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api/v1').replace(/\/$/, '');
 
@@ -25,15 +26,24 @@ export function withQuery(path: string, params: Record<string, QueryValue> = {})
   return qs ? `${path}?${qs}` : path;
 }
 
-export async function apiGet<T>(
-  path: string,
-  params?: Record<string, QueryValue>,
-  signal?: AbortSignal,
-): Promise<T> {
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
+async function request<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${withQuery(path, params)}`, {
-      headers: { Accept: 'application/json' },
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
     });
   } catch (err) {
@@ -41,14 +51,26 @@ export async function apiGet<T>(
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the API. Is the backend running?');
   }
 
-  const body = (await response.json().catch(() => null)) as
+  const parsed = (await response.json().catch(() => null)) as
     | (T & { error?: { code?: string; message?: string } })
     | null;
 
   if (!response.ok) {
-    const code = body?.error?.code || 'REQUEST_FAILED';
-    const message = body?.error?.message || `Request failed with status ${response.status}`;
+    const code = parsed?.error?.code || 'REQUEST_FAILED';
+    const message = parsed?.error?.message || `Request failed with status ${response.status}`;
     throw new ApiError(response.status, code, message);
   }
-  return body as T;
+  return parsed as T;
+}
+
+export function apiGet<T>(
+  path: string,
+  params?: Record<string, QueryValue>,
+  signal?: AbortSignal,
+): Promise<T> {
+  return request<T>(withQuery(path, params), { method: 'GET', signal });
+}
+
+export function apiPost<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  return request<T>(path, { method: 'POST', body: body ?? {}, signal });
 }

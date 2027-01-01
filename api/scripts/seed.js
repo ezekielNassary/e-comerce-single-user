@@ -4,6 +4,7 @@
  * Destructive: clears categories/products/product_images before inserting.
  * Usage: npm run seed
  */
+import bcrypt from 'bcryptjs';
 import { getPool, closePool } from '../src/db/pool.js';
 
 const categories = [
@@ -87,6 +88,19 @@ try {
 
     await conn.commit();
     console.log(`Seeded ${categories.length} categories and ${products.length} products.`);
+
+    // Default admin for local development (admins are never deleted by a re-seed).
+    const [[adminCount]] = await conn.query('SELECT COUNT(*) AS total FROM admin_users');
+    if (Number(adminCount.total) === 0) {
+      const adminEmail = String(process.env.ADMIN_EMAIL || 'admin@example.com').trim().toLowerCase();
+      const adminPassword = String(process.env.ADMIN_PASSWORD || 'Admin@12345');
+      const passwordHash = await bcrypt.hash(adminPassword, 10);
+      await conn.query(
+        'INSERT INTO admin_users (name, email, password_hash) VALUES (?, ?, ?)',
+        ['Store Administrator', adminEmail, passwordHash],
+      );
+      console.log(`Seeded admin login: ${adminEmail} / ${adminPassword} (change it with npm run admin:create -- --reset)`);
+    }
   } catch (err) {
     await conn.rollback();
     throw err;

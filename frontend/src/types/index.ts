@@ -56,6 +56,35 @@ export interface CategoryListResponse {
   data: Category[];
 }
 
+export interface AdminUser {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  createdAt: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  tokenType: 'Bearer';
+  expiresIn: string;
+  user: AdminUser;
+}
+
+export interface StorefrontCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  image: string | null;
+  productCount: number;
+  createdAt: string;
+}
+
+export interface StorefrontCategoryListResponse {
+  data: StorefrontCategory[];
+}
+
 export interface ApiErrorEnvelope {
   error: {
     code: string;

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  FolderTree, LayoutDashboard, Menu, Package, Settings, ShoppingCart, Users, X,
+  FolderTree, LayoutDashboard, LogOut, Menu, Package, Settings, ShoppingCart, Users, X,
   type LucideIcon,
 } from 'lucide-react';
 import { fetchServiceStatus } from '@/api/catalog';
+import { fetchAdminMe, logoutAdmin } from '@/api/auth';
+import { clearToken } from '@/lib/auth';
+import { initials } from '@/lib/format';
 
 interface NavItem {
   to: string;
@@ -19,31 +22,31 @@ interface NavSection {
 }
 
 const NAV_SECTIONS: NavSection[] = [
-  { label: 'Overview', items: [{ to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
+  { label: 'Overview', items: [{ to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
   {
     label: 'Catalog',
     items: [
-      { to: '/products', label: 'Products', icon: Package },
-      { to: '/categories', label: 'Categories', icon: FolderTree },
+      { to: '/admin/products', label: 'Products', icon: Package },
+      { to: '/admin/categories', label: 'Categories', icon: FolderTree },
     ],
   },
   {
     label: 'Sales',
     items: [
-      { to: '/orders', label: 'Orders', icon: ShoppingCart },
-      { to: '/customers', label: 'Customers', icon: Users },
+      { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
+      { to: '/admin/customers', label: 'Customers', icon: Users },
     ],
   },
-  { label: 'System', items: [{ to: '/settings', label: 'Settings', icon: Settings }] },
+  { label: 'System', items: [{ to: '/admin/settings', label: 'Settings', icon: Settings }] },
 ];
 
 const TITLES: Record<string, string> = {
-  '/dashboard': 'Dashboard',
-  '/products': 'Products',
-  '/categories': 'Categories',
-  '/orders': 'Orders',
-  '/customers': 'Customers',
-  '/settings': 'Settings',
+  '/admin/dashboard': 'Dashboard',
+  '/admin/products': 'Products',
+  '/admin/categories': 'Categories',
+  '/admin/orders': 'Orders',
+  '/admin/customers': 'Customers',
+  '/admin/settings': 'Settings',
 };
 
 function pageTitle(pathname: string): string {
@@ -54,6 +57,8 @@ function pageTitle(pathname: string): string {
 export default function AdminLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const statusQuery = useQuery({
     queryKey: ['service-status'],
@@ -62,6 +67,15 @@ export default function AdminLayout() {
     retry: 0,
     staleTime: 10_000,
   });
+
+  const meQuery = useQuery({
+    queryKey: ['admin', 'me'],
+    queryFn: ({ signal }) => fetchAdminMe(signal),
+    retry: 0,
+    staleTime: 60_000,
+  });
+
+  const adminUser = meQuery.data?.user ?? null;
 
   useEffect(() => {
     setMobileOpen(false);
@@ -73,6 +87,13 @@ export default function AdminLayout() {
       document.body.style.overflow = '';
     };
   }, [mobileOpen]);
+
+  const handleLogout = () => {
+    logoutAdmin().catch(() => undefined);
+    clearToken();
+    queryClient.clear();
+    navigate('/auth/admin/login', { replace: true });
+  };
 
   const apiState = statusQuery.isPending ? 'checking' : statusQuery.isError ? 'down' : 'up';
   const apiLabel = apiState === 'checking' ? 'Checking API…' : apiState === 'up' ? 'API ready' : 'API offline';
@@ -122,7 +143,7 @@ export default function AdminLayout() {
             <span className="env-pill__dot" />
             {statusQuery.data?.environment ?? 'development'}
           </div>
-          <span className="sidebar__version">v0.1.0 · structure</span>
+          <span className="sidebar__version">v0.1.0 · auth</span>
         </div>
       </aside>
 
@@ -142,7 +163,16 @@ export default function AdminLayout() {
               <span className="status-pill__dot" />
               {apiLabel}
             </span>
-            <div className="avatar" title="Administrator (auth module comes next)">A</div>
+            <div className="topbar__user" title={adminUser ? `${adminUser.name} · ${adminUser.email}` : 'Administrator'}>
+              <span className="avatar">{adminUser ? initials(adminUser.name) : 'A'}</span>
+              <span className="topbar__user-meta">
+                <strong>{adminUser?.name ?? 'Administrator'}</strong>
+                <small>{adminUser?.email ?? 'signed in'}</small>
+              </span>
+            </div>
+            <button type="button" className="icon-btn icon-btn--bordered" onClick={handleLogout} aria-label="Sign out" title="Sign out">
+              <LogOut size={17} />
+            </button>
           </div>
         </header>
 

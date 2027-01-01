@@ -1,8 +1,8 @@
 # e-comerce-single-user
 
-Single-user e-commerce store admin — a **Node.js + Express + MySQL** API with an admin dashboard built in **Vite + React + TypeScript**, using **TanStack Query** for data fetching and **TanStack Table** for server-side paginated tables. The frontend builds into `api/dist`, which the backend serves with SPA fallback.
+Single-user e-commerce — a **Node.js + Express + MySQL** API with a **Vite + React + TypeScript** frontend (port 5173): a **public landing page at `/`**, an **admin login at `/auth/admin/login`**, and a protected **admin dashboard under `/admin/*`** built with TanStack Query + TanStack Table. The frontend builds into `api/dist`, which the backend serves with SPA fallback on one port.
 
-> Status: **structure stage** — the project skeleton, database, health probes, catalogue read endpoints and the admin shell are in place. Product CRUD (with multi-image upload / publish), categories CRUD, orders, customers, settings and admin authentication come next.
+> Status: **auth + landing in place** — the skeleton, database, health probes, admin authentication (bcrypt + JWT), protected admin routes, the public storefront landing and read-only catalogue views are done. Product CRUD (with multi-image upload / publish), categories CRUD, orders, customers and settings come next.
 
 ---
 
@@ -15,7 +15,7 @@ Single-user e-commerce store admin — a **Node.js + Express + MySQL** API with 
 | Database | MySQL — `ecom_single_user` (InnoDB, utf8mb4, UTC timestamps) |
 | Frontend | Vite 6, React 19, TypeScript, React Router 7, TanStack Query v5, TanStack Table v8, lucide-react |
 | Serving | `frontend` builds to `api/dist`; Express serves the SPA and `/api/v1`, `/health`, `/uploads` |
-| Ports | API `4004`, admin dev server `5181` |
+| Ports | API `4004`, frontend dev `5173` (public landing + admin) |
 
 ## 2. Structure
 
@@ -28,7 +28,8 @@ e-comerce-single-user/
 │   │   └── schema.sql            starter schema: admin_users, categories, products, product_images
 │   ├── scripts/
 │   │   ├── db-setup.js           applies database/schema.sql
-│   │   ├── seed.js               starter demo data (5 categories, 27 products)
+│   │   ├── seed.js               starter demo data (5 categories, 27 products + default admin)
+│   │   ├── create-admin.js       `npm run admin:create` — create admin / reset password
 │   │   └── health-check.js       `npm run health` → exits non-zero when not ready
 │   ├── uploads/                  user uploads (served at /uploads, gitignored except .gitkeep)
 │   ├── dist/                     built admin dashboard (frontend build output, gitignored)
@@ -37,24 +38,25 @@ e-comerce-single-user/
 │       ├── app.js                express wiring, static /uploads, SPA fallback, error handling
 │       ├── config/index.js       dotenv by absolute path + required env validation
 │       ├── db/pool.js            lazy mysql2 pool (UTC session tz, allowPublicKeyRetrieval)
-│       ├── routes/               health.routes.js, product.routes.js, category.routes.js, index.js
-│       ├── controllers/          health, product, category, status
-│       ├── services/             health, product, category (validation, pagination, DTO mapping)
-│       ├── models/               product.model.js, category.model.js (parameterised SQL)
-│       ├── middlewares/          requestId.js, error.js (404 + error envelope + driver error mapping)
+│       ├── routes/               auth.routes.js, storefront.routes.js, product.routes.js, category.routes.js, index.js
+│       ├── controllers/          auth, storefront, product, category, status
+│       ├── services/             auth (bcrypt/JWT), storefront, product, category (validation, pagination, DTOs)
+│       ├── models/               adminUser.model.js, product.model.js, category.model.js (parameterised SQL)
+│       ├── middlewares/          requireAdmin.js (bearer token guard), requestId.js, error.js (404 + error envelope)
 │       └── utils/                ApiError, logger, asyncHandler, pagination helpers
-└── frontend/                     admin dashboard (Vite + React + TypeScript)
-    ├── vite.config.ts            port 5181, proxies /api /uploads /health → :4004, build → ../api/dist
+└── frontend/                     public landing + admin dashboard (Vite + React + TypeScript)
+    ├── vite.config.ts            port 5173, proxies /api /uploads /health → :4004, build → ../api/dist
     └── src/
-        ├── main.tsx  App.tsx     QueryClientProvider + router (`/` → `/dashboard`)
-        ├── api/                  http.ts (fetch wrapper + ApiError), catalog.ts (products/categories/status)
-        ├── types/                API DTOs (Product, Category, PaginationMeta…)
-        ├── lib/                  queryClient.ts, format.ts (TSh money, dates, initials)
+        ├── main.tsx  App.tsx     QueryClientProvider + routes: `/`, `/auth/admin/login`, `/admin/*`
+        ├── api/                  http.ts (fetch wrapper + ApiError + bearer header), auth.ts, storefront.ts, catalog.ts
+        ├── types/                API DTOs (Product, Category, AdminUser, StorefrontCategory…)
+        ├── lib/                  queryClient.ts, auth.ts (token storage), format.ts (TSh money, dates, initials)
         ├── hooks/                useDebouncedValue.ts
-        ├── components/layout/    AdminLayout.tsx (sidebar nav, topbar, API status pill, mobile drawer)
+        ├── components/layout/    AdminLayout.tsx (sidebar, topbar with admin + sign out, mobile drawer)
+        ├── components/auth/      RequireAdmin.tsx (redirects to /auth/admin/login)
         ├── components/ui/        DataTable.tsx, PageHeader.tsx, Badge.tsx, ModulePlaceholder.tsx
-        ├── pages/                DashboardPage, ProductsPage, CategoriesPage, OrdersPage,
-        │                         CustomersPage, SettingsPage, NotFoundPage
+        ├── pages/                PublicLandingPage, AdminLoginPage, DashboardPage, ProductsPage,
+        │                         CategoriesPage, OrdersPage, CustomersPage, SettingsPage, NotFoundPage
         └── styles.css            design system (dark sidebar, yellow accent, cards, table, responsive)
 ```
 
@@ -89,15 +91,23 @@ cp api/.env.example api/.env     # then edit DB_PASSWORD, JWT_SECRET if needed
 ### 3.4 Create tables and seed demo data
 ```bash
 npm run db:setup             # applies api/database/schema.sql
-npm run seed                 # optional: 5 categories + 27 demo products
+npm run seed                 # 5 categories + 27 demo products + default admin
+```
+`npm run seed` creates the first admin **`admin@example.com` / `Admin@12345`** (override with
+`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `api/.env`). Change it any time:
+```bash
+npm --prefix api run admin:create -- --name "Store Administrator" --email admin@example.com --password "YourStrong@Pass" --reset
+```
 ```
 
 ### 3.5 Run in development
 ```bash
 npm run api:dev              # API on http://localhost:4004 (nodemon)
-npm run frontend:dev         # admin dashboard on http://localhost:5181 (proxies /api → :4004)
+npm run frontend:dev         # frontend on http://localhost:5173 (proxies /api → :4004)
 ```
-Open http://localhost:5181 → redirected to `/dashboard`.
+- Public landing: **http://localhost:5173/** (published products + active categories only)
+- Admin login: **http://localhost:5173/auth/admin/login**
+- Admin dashboard: **http://localhost:5173/admin** (redirects to the login page when signed out)
 
 ### 3.6 Production-style run (single port)
 ```bash
@@ -127,11 +137,22 @@ Driver errors are translated (`ER_DUP_ENTRY` → 409, `ER_NO_REFERENCED_ROW_2` �
 The pool is created lazily, so the API still boots (and fails readiness honestly) when MySQL is down.
 
 ### API endpoints (current)
-| Method | Endpoint | Notes |
-|---|---|---|
-| GET | `/api/v1/status` | service banner (`frontendBuilt` flag, env, version) |
-| GET | `/api/v1/products` | paginated list. Query: `page` (default 1), `limit` (default 10, max 100), `search` (name/sku/slug), `status` (`draft`\|`published`), `category_id`, `sort` (`created_at`\|`updated_at`\|`name`\|`price`\|`stock`\|`status`), `order` (`asc`\|`desc`) |
-| GET | `/api/v1/categories` | categories with `productCount` / `publishedCount` |
+| Method | Endpoint | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/status` | public | service banner (`frontendBuilt` flag, env, version) |
+| POST | `/api/v1/auth/admin/login` | public | `{ email, password }` → `{ token, tokenType: "Bearer", expiresIn, user }` |
+| GET | `/api/v1/auth/admin/me` | admin | current admin from the bearer token |
+| POST | `/api/v1/auth/admin/logout` | admin | stateless; client discards the token |
+| GET | `/api/v1/storefront/products` | public | **published only**; `limit` (default 8, max 48), `page`, `search`, `category_id`, `sort` (`created_at`\|`name`\|`price`) |
+| GET | `/api/v1/storefront/categories` | public | active categories with published product counts |
+| GET | `/api/v1/products` | admin | paginated list. Query: `page` (default 1), `limit` (default 10, max 100), `search` (name/sku/slug), `status` (`draft`\|`published`), `category_id`, `sort` (`created_at`\|`updated_at`\|`name`\|`price`\|`stock`\|`status`), `order` (`asc`\|`desc`) |
+| GET | `/api/v1/categories` | admin | categories with `productCount` / `publishedCount` |
+
+Admin routes require `Authorization: Bearer <token>`; missing/invalid/expired tokens answer
+`401` with the standard error envelope (`UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`).
+Login failures answer `401 INVALID_CREDENTIALS` (same message for unknown email and wrong password).
+Tokens are signed with `JWT_SECRET` (required env var) and last `ADMIN_SESSION_TTL` (default `12h`);
+passwords are stored as bcrypt hashes (`admin_users.password_hash`).
 
 Products list response:
 ```json
@@ -145,7 +166,7 @@ Products list response:
 ```
 
 ### Database schema (starter)
-- `admin_users` — single admin account (name, email, password_hash, role, is_active) — login to be wired
+- `admin_users` — admin accounts (name, email, password_hash bcrypt, role, is_active) — login wired
 - `categories` — name, slug (unique), description, image, is_active, sort_order, optional `parent_id`
 - `products` — category_id, name, slug (unique), sku (unique), short_description, description,
   `price DECIMAL(12,2)`, `compare_price`, `stock`, `status ENUM('draft','published')`, `is_featured`
@@ -153,9 +174,19 @@ Products list response:
 
 All DATETIME columns store UTC (`SET time_zone = '+00:00'` on every pooled connection, pool reads with `timezone: 'Z'`).
 
-## 5. Frontend (admin dashboard)
+## 5. Frontend (public landing + admin)
 
-- **Shell** — `AdminLayout` with a dark sidebar (Dashboard, Products, Categories, Orders, Customers, Settings), sticky topbar with page title, live API status pill (`/health/ready`, polled every 30 s) and an avatar. Sidebar collapses into a slide-over drawer below 1024px.
+Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` → dashboard, `/admin/products`,
+`/admin/categories`, `/admin/orders`, `/admin/customers`, `/admin/settings` (all protected by `RequireAdmin`).
+
+- **Public landing** — dark hero with live store stats, category cards, a featured-products grid fed by
+  `/api/v1/storefront/*` (published products only), "Why shop with us" cards, an admin CTA and footer.
+  Fully responsive; Admin login button links to `/auth/admin/login`.
+- **Admin login** — split screen with brand panel + email/password form, show/hide password, inline error
+  alert on bad credentials, redirects back to the page you originally asked for (`state.from`), and skips the
+  form when a valid token already exists. The token lives in `localStorage` (`ecom_admin_token_v1`) and is sent
+  as `Authorization: Bearer` by `api/http.ts`; sign out clears it and the query cache.
+- **Shell** — `AdminLayout` with a dark sidebar (Dashboard, Products, Categories, Orders, Customers, Settings, all under `/admin/*`), sticky topbar with page title, live API status pill (`/health/ready`, polled every 30 s), signed-in admin name/email and a sign-out button. Sidebar collapses into a slide-over drawer below 1024px.
 - **Dashboard** — live counters from the API (total / published / draft products, categories), roadmap + wired checklist, current endpoint list.
 - **Products** — TanStack Query + TanStack Table, fully server-side:
   - pagination (`page`, `limit`) with 10 / 20 / 50 rows per page and Prev/Next pager
@@ -171,10 +202,10 @@ All DATETIME columns store UTC (`SET time_zone = '+00:00'` on every pooled conne
 
 1. **Products CRUD** — create/edit/delete/publish endpoints, slug + SKU handling, **multiple image upload** (multer → `api/uploads/products/`, `product_images` rows, primary image + ordering), admin form in the frontend.
 2. **Categories CRUD** — create/edit/delete (with reassignment guard), ordering and active toggle.
-3. **Admin authentication** — single admin login (bcrypt + JWT), protected `/api/v1` routes and a login screen; seed the first admin.
-4. **Orders & customers** — schema (orders, order_items, customers), list + detail views, status management.
-5. **Store settings** — store profile, currency, delivery/payment settings.
-6. **Storefront** — customer-facing shop consuming the same published catalogue.
+3. **Orders & customers** — schema (orders, order_items, customers), list + detail views, status management.
+4. **Store settings** — store profile, currency, delivery/payment settings.
+5. **Storefront expansion** — product pages, category browse, search, cart + checkout on top of `/api/v1/storefront`.
+6. **Auth hardening** — move the token to an httpOnly cookie (or add refresh tokens), add login rate limiting and a change-password screen in Settings.
 
 ---
 

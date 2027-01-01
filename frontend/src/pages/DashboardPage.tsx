@@ -20,13 +20,13 @@ const NEXT_STEPS = [
   { title: 'Product CRUD + multi-image upload', detail: 'Create / edit / delete / publish, multiple images per product, main image selection.', state: 'next' },
   { title: 'Category management', detail: 'Create, edit, reorder and activate categories; slugs and parent categories.', state: 'planned' },
   { title: 'Orders & customers', detail: 'Schema, statuses, order detail view and fulfilment actions.', state: 'planned' },
-  { title: 'Admin authentication', detail: 'Single admin login, hashed passwords (admin_users table already exists) and protected routes.', state: 'planned' },
 ];
 
 const READY = [
   'Layered Express API: routes → controllers → services → models',
   'MySQL schema applied (admin_users, categories, products, product_images)',
-  'Health probes (/health, /health/ready, /health/detailed) with lazy DB pool',
+  'Admin auth: bcrypt passwords, signed 12h tokens, protected admin routes, /auth/admin/login',
+  'Public storefront landing (port 5173) backed by /api/v1/storefront (published only)',
   'TanStack Query data fetching + TanStack Table (server-side paging, search, sorting)',
   'Vite build outputs to api/dist, served by the backend with SPA fallback',
 ];
@@ -34,9 +34,12 @@ const READY = [
 const ENDPOINTS = [
   { method: 'GET', path: '/health', note: 'liveness (no DB)' },
   { method: 'GET', path: '/health/ready', note: 'readiness + DB latency' },
-  { method: 'GET', path: '/api/v1/products', note: 'page, limit, search, status, category_id, sort, order' },
-  { method: 'GET', path: '/api/v1/categories', note: 'categories with product counts' },
-  { method: 'GET', path: '/api/v1/status', note: 'service banner' },
+  { method: 'POST', path: '/api/v1/auth/admin/login', note: 'email + password → bearer token' },
+  { method: 'GET', path: '/api/v1/auth/admin/me', note: 'current admin (token required)' },
+  { method: 'GET', path: '/api/v1/products', note: 'admin · token required · page, search, status, sort' },
+  { method: 'GET', path: '/api/v1/categories', note: 'admin · token required' },
+  { method: 'GET', path: '/api/v1/storefront/products', note: 'public · published only' },
+  { method: 'GET', path: '/api/v1/storefront/categories', note: 'public · active categories' },
 ];
 
 export default function DashboardPage() {
@@ -71,7 +74,7 @@ export default function DashboardPage() {
     <div className="page">
       <PageHeader
         title="Dashboard"
-        description="Project structure is in place — catalog reads are live, CRUD modules come next."
+        description="Signed in as admin — catalogue reads are live, CRUD modules come next."
       />
 
       <div className="stat-grid">
@@ -112,8 +115,8 @@ export default function DashboardPage() {
             ))}
           </ul>
           <div className="card__links">
-            <Link to="/products" className="text-link">Open products <ArrowUpRight size={14} /></Link>
-            <Link to="/categories" className="text-link">Open categories <ArrowUpRight size={14} /></Link>
+            <Link to="/admin/products" className="text-link">Open products <ArrowUpRight size={14} /></Link>
+            <Link to="/admin/categories" className="text-link">Open categories <ArrowUpRight size={14} /></Link>
           </div>
         </section>
 

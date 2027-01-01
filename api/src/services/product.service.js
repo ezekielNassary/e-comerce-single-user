@@ -5,7 +5,7 @@ const SORTABLE = Object.keys(productModel.SORT_COLUMNS);
 
 const toIso = (value) => (value instanceof Date ? value.toISOString() : value ?? null);
 
-function mapProduct(row) {
+export function mapProduct(row) {
   return {
     id: row.id,
     name: row.name,
