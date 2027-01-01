@@ -11,6 +11,7 @@ export type ProductParams = {
   search?: string;
   status?: ProductStatus | '';
   categoryId?: number | null;
+  stockStatus?: '' | 'in_stock' | 'low_stock' | 'out_of_stock';
   sort?: ProductSortKey;
   order?: 'asc' | 'desc';
 };
@@ -22,6 +23,7 @@ export function fetchProducts(params: ProductParams, signal?: AbortSignal): Prom
     search: params.search,
     status: params.status,
     category_id: params.categoryId ?? undefined,
+    stock_status: params.stockStatus || undefined,
     sort: params.sort,
     order: params.order,
   };

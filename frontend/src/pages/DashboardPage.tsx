@@ -5,6 +5,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { fetchCategories, fetchProducts } from '@/api/catalog';
+import { fetchOrders } from '@/api/orders';
+import { fetchCustomers } from '@/api/customers';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { formatNumber } from '@/lib/format';
 
@@ -17,8 +19,8 @@ interface StatCard {
 }
 
 const NEXT_STEPS = [
-  { title: 'Orders & customers', detail: 'Schema, statuses, order detail view and fulfilment actions.', state: 'next' },
-  { title: 'Store settings', detail: 'Store profile, currency, delivery and payment settings.', state: 'planned' },
+  { title: 'Store settings', detail: 'Store profile, currency, delivery and payment settings.', state: 'next' },
+  { title: 'Storefront product pages', detail: 'Dedicated product detail pages and richer category browsing.', state: 'planned' },
 ];
 
 const READY = [
@@ -26,7 +28,8 @@ const READY = [
   'MySQL schema applied (admin_users, categories, products, product_images)',
   'Admin auth: bcrypt passwords, signed 12h tokens, protected admin routes, /auth/admin/login',
   'Public storefront landing (port 5173) backed by /api/v1/storefront (published only)',
-  'Product CRUD + multi-image upload (up to 8 photos, primary image), publish/draft toggle',
+  'Product CRUD + multi-image upload (up to 8 photos, primary image), publish/draft + stock status filters',
+  'Orders: customer checkout with stock locking, fulfilment statuses, cancel/restock',
   'Category CRUD (departments + subcategories) with the 34 IKI categories imported',
   'TanStack Query data fetching + TanStack Table (server-side paging, search, sorting)',
   'Vite build outputs to api/dist, served by the backend with SPA fallback',
@@ -44,6 +47,10 @@ const ENDPOINTS = [
   { method: 'GET', path: '/api/v1/categories', note: 'admin · token required' },
   { method: 'GET', path: '/api/v1/storefront/products', note: 'public · published only' },
   { method: 'GET', path: '/api/v1/storefront/categories', note: 'public · active categories' },
+  { method: 'POST', path: '/api/v1/storefront/orders', note: 'customer · place order (validates stock)' },
+  { method: 'POST', path: '/api/v1/auth/customer/register', note: 'public · create customer account' },
+  { method: 'GET', path: '/api/v1/orders', note: 'admin · list + status updates' },
+  { method: 'GET', path: '/api/v1/customers', note: 'admin · customers with order stats' },
 ];
 
 export default function DashboardPage() {
@@ -63,6 +70,14 @@ export default function DashboardPage() {
     queryKey: ['categories'],
     queryFn: ({ signal }) => fetchCategories(signal),
   });
+  const ordersQuery = useQuery({
+    queryKey: ['orders', 'count'],
+    queryFn: ({ signal }) => fetchOrders({ page: 1, limit: 1 }, signal),
+  });
+  const customersQuery = useQuery({
+    queryKey: ['customers', 'count'],
+    queryFn: ({ signal }) => fetchCustomers({ page: 1, limit: 1 }, signal),
+  });
 
   const statValue = (query: { data?: { meta: { total: number } } }) =>
     query.data ? formatNumber(query.data.meta.total) : '—';
@@ -72,6 +87,8 @@ export default function DashboardPage() {
     { label: 'Published', value: statValue(publishedQuery), hint: 'visible in the store', icon: CheckCircle2, tone: 'green' },
     { label: 'Drafts', value: statValue(draftQuery), hint: 'not published yet', icon: Circle, tone: 'amber' },
     { label: 'Categories', value: categoriesQuery.data ? formatNumber(categoriesQuery.data.data.length) : '—', hint: 'product categories', icon: FolderTree, tone: 'blue' },
+    { label: 'Orders', value: ordersQuery.data ? formatNumber(ordersQuery.data.meta.total) : '—', hint: 'customer orders placed', icon: ShoppingCart, tone: 'green' },
+    { label: 'Customers', value: customersQuery.data ? formatNumber(customersQuery.data.meta.total) : '—', hint: 'storefront accounts', icon: Users, tone: 'amber' },
   ];
 
   return (

@@ -1,24 +1,21 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ChefHat, ChevronRight, CookingPot, Instagram, Laptop, List, Lock, LogIn, Mail, Menu,
-  Percent, Refrigerator, Search, ShoppingCart, Snowflake, Sofa, Sparkles, Tag, Tv, WashingMachine, X,
-  type LucideIcon,
+  Percent, Refrigerator, Search, ShoppingCart, Snowflake, Sofa, Sparkles, Tag, Tv, User,
+  WashingMachine, X, type LucideIcon,
 } from 'lucide-react';
 import { fetchStorefrontProducts } from '@/api/storefront';
+import type { Customer, StorefrontCategory } from '@/types';
 import { formatSh as formatMoney } from './site';
-import type { StorefrontCategory } from '@/types';
+import { useCart } from './cart';
+import { useStorefrontNav } from './nav';
 import { buildCategoryTree, DEPT_SHORTCUTS, NAV_DEPARTMENTS, SITE, type CategoryTree, type DeptLink } from './site';
 
 interface HeaderProps {
   categories: StorefrontCategory[];
-  activeCategory: string | null;
-  activeOnSale: boolean;
-  onSearch: (term: string, categorySlug?: string | null) => void;
-  onCategory: (slug: string | null) => void;
-  onOnSale: () => void;
-  onOnAll: () => void;
+  customer: Customer | null;
 }
 
 const DEPT_ICONS: Record<string, LucideIcon> = {
@@ -94,8 +91,8 @@ function SearchBox({
   onOnAll,
 }: {
   categories: StorefrontCategory[];
-  onSearch: HeaderProps['onSearch'];
-  onOnAll: HeaderProps['onOnAll'];
+  onSearch: (term: string, categorySlug?: string | null) => void;
+  onOnAll: () => void;
 }) {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
@@ -123,7 +120,7 @@ function SearchBox({
     staleTime: 30_000,
   });
 
-  const submit = (event: ReactMouseEvent<HTMLFormElement> | React.SyntheticEvent<HTMLFormElement>) => {
+  const submit = (event: React.SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     const term = q.trim();
     if (!term && !category) {
@@ -152,9 +149,7 @@ function SearchBox({
           value={category}
           onChange={(event) => {
             setCategory(event.target.value);
-            if (!q.trim()) {
-              if (event.target.value) onSearch('', event.target.value);
-            }
+            if (!q.trim() && event.target.value) onSearch('', event.target.value);
           }}
           aria-label="All categories"
         >
@@ -189,7 +184,7 @@ function SearchBox({
             </button>
           ))}
           {!suggestions.isFetching && items.length ? (
-            <button type="button" className="search__all" onClick={submit as () => void}>
+            <button type="button" className="search__all" onClick={() => submit(new Event('submit') as unknown as React.SyntheticEvent<HTMLFormElement>)}>
               View all results <ChevronRight size={14} />
             </button>
           ) : null}
@@ -199,51 +194,52 @@ function SearchBox({
   );
 }
 
-function HeaderActions() {
+function HeaderActions({ customer }: { customer: Customer | null }) {
+  const { count, subtotal } = useCart();
   return (
     <div className="hactions">
-      <span className="haction haction--cart" title="Cart & checkout come with the storefront phase">
+      <Link
+        to={customer ? '/account' : '/account/login'}
+        className="haction haction--account"
+        title={customer ? `My account — ${customer.name}` : 'Sign in or create an account'}
+      >
+        <User size={24} />
+        <span className="haction__account-text">
+          {customer ? customer.name.split(/\s+/)[0] : 'Sign in'}
+        </span>
+      </Link>
+      <Link to="/cart" className="haction haction--cart" title="View cart" aria-label={`Cart — ${count} items`}>
         <span className="haction__cart-icon">
           <ShoppingCart size={26} />
-          <span className="haction__count">0</span>
+          <span className="haction__count">{count}</span>
         </span>
-        <span className="haction__total">Sh 0</span>
-      </span>
-      <Link to="/auth/admin/login" className="haction--admin">
-        <Lock size={15} /> <span>Admin login</span>
+        <span className="haction__total">{formatMoney(subtotal)}</span>
+      </Link>
+      <Link to="/auth/admin/login" className="haction--admin" title="Store administration">
+        <Lock size={15} /> <span>Admin</span>
       </Link>
     </div>
   );
 }
 
 function DepartmentsDropdown({
-  open,
-  tree,
-  activeCategory,
-  activeOnSale,
-  onCategory,
-  onOnSale,
-  onOnAll,
-  onFeatured,
+  open, tree, activeCategory, activeOnSale,
 }: {
   open: boolean;
   tree: CategoryTree;
   activeCategory: string | null;
   activeOnSale: boolean;
-  onCategory: HeaderProps['onCategory'];
-  onOnSale: HeaderProps['onOnSale'];
-  onOnAll: HeaderProps['onOnAll'];
-  onFeatured: () => void;
 }) {
+  const nav = useStorefrontNav();
   if (!open) return null;
 
   const shortcutIcons: LucideIcon[] = [Tag, Percent, Sparkles];
 
   const openShortcut = (event: ReactMouseEvent<HTMLAnchorElement>, shortcut: DeptLink) => {
     event.preventDefault();
-    if (shortcut.onSale) onOnSale();
-    else if (shortcut.featured) onFeatured();
-    else onOnAll();
+    if (shortcut.onSale) nav.goOnSale();
+    else if (shortcut.featured) nav.goAll();
+    else nav.goAll();
   };
 
   return (
@@ -275,7 +271,7 @@ function DepartmentsDropdown({
                 href="#products"
                 onClick={(event) => {
                   event.preventDefault();
-                  onCategory(department.slug);
+                  nav.goCategory(department.slug);
                 }}
                 className={activeCategory === department.slug ? 'is-current' : ''}
               >
@@ -291,7 +287,7 @@ function DepartmentsDropdown({
                         href="#products"
                         onClick={(event) => {
                           event.preventDefault();
-                          onCategory(child.slug);
+                          nav.goCategory(child.slug);
                         }}
                         className={activeCategory === child.slug ? 'is-current' : ''}
                       >
@@ -309,13 +305,15 @@ function DepartmentsDropdown({
   );
 }
 
-export default function StorefrontHeader({
-  categories, activeCategory, activeOnSale, onSearch, onCategory, onOnSale, onOnAll,
-}: HeaderProps) {
+export default function StorefrontHeader({ categories, customer }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [deptOpen, setDeptOpen] = useState(false);
   const deptRef = useRef<HTMLDivElement>(null);
+  const [searchParams] = useSearchParams();
+  const nav = useStorefrontNav();
 
+  const activeCategory = searchParams.get('category');
+  const activeOnSale = searchParams.get('on_sale') === '1';
   const tree = buildCategoryTree(categories);
 
   useEffect(() => {
@@ -333,11 +331,6 @@ export default function StorefrontHeader({
     };
   }, [mobileOpen]);
 
-  const onFeatured = () => {
-    onOnAll();
-    document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   return (
     <header className="site-header">
       <TopBar />
@@ -351,8 +344,8 @@ export default function StorefrontHeader({
             <img src="/iki-logo.png" alt="IKI Group" className="logo__img" />
             <span className="logo__sub">GROUP</span>
           </Link>
-          <SearchBox categories={tree.departments} onSearch={onSearch} onOnAll={onOnAll} />
-          <HeaderActions />
+          <SearchBox categories={tree.departments} onSearch={nav.goSearch} onOnAll={nav.goAll} />
+          <HeaderActions customer={customer} />
         </div>
       </div>
 
@@ -377,10 +370,6 @@ export default function StorefrontHeader({
               tree={tree}
               activeCategory={activeCategory}
               activeOnSale={activeOnSale}
-              onCategory={onCategory}
-              onOnSale={onOnSale}
-              onOnAll={onOnAll}
-              onFeatured={onFeatured}
             />
           </div>
           <div className="navrow__links">
@@ -389,7 +378,7 @@ export default function StorefrontHeader({
               className={`navrow__link navrow__link--accent ${activeOnSale ? 'is-current' : ''}`}
               onClick={(event) => {
                 event.preventDefault();
-                onOnSale();
+                nav.goOnSale();
               }}
             >
               SuperDeals
@@ -401,7 +390,7 @@ export default function StorefrontHeader({
                 className={`navrow__link ${activeCategory === item.slug ? 'is-current' : ''}`}
                 onClick={(event) => {
                   event.preventDefault();
-                  onCategory(item.slug);
+                  nav.goCategory(item.slug);
                 }}
               >
                 {item.label}
@@ -431,11 +420,11 @@ export default function StorefrontHeader({
                 categories={tree.departments}
                 onSearch={(term, slug) => {
                   setMobileOpen(false);
-                  onSearch(term, slug);
+                  nav.goSearch(term, slug);
                 }}
                 onOnAll={() => {
                   setMobileOpen(false);
-                  onOnAll();
+                  nav.goAll();
                 }}
               />
             </div>
@@ -447,7 +436,7 @@ export default function StorefrontHeader({
                 onClick={(event) => {
                   event.preventDefault();
                   setMobileOpen(false);
-                  onOnSale();
+                  nav.goOnSale();
                 }}
               >
                 SuperDeals
@@ -460,7 +449,7 @@ export default function StorefrontHeader({
                   onClick={(event) => {
                     event.preventDefault();
                     setMobileOpen(false);
-                    onCategory(department.slug);
+                    nav.goCategory(department.slug);
                   }}
                 >
                   <IconFor slug={department.slug} /> {department.name}
@@ -477,7 +466,7 @@ export default function StorefrontHeader({
                   onClick={(event) => {
                     event.preventDefault();
                     setMobileOpen(false);
-                    onCategory(department.slug);
+                    nav.goCategory(department.slug);
                   }}
                 >
                   <IconFor slug={department.slug} /> {department.name}
@@ -491,7 +480,7 @@ export default function StorefrontHeader({
                     onClick={(event) => {
                       event.preventDefault();
                       setMobileOpen(false);
-                      onCategory(child.slug);
+                      nav.goCategory(child.slug);
                     }}
                   >
                     {child.name}
@@ -500,7 +489,15 @@ export default function StorefrontHeader({
               ])}
             </div>
             <div className="mdrawer__section">
-              <h4>Store owner</h4>
+              <h4>Account</h4>
+              <Link to={customer ? '/account' : '/account/login'} className="mdrawer__link" onClick={() => setMobileOpen(false)}>
+                <User size={15} /> {customer ? `My account (${customer.name.split(/\s+/)[0]})` : 'Sign in / Register'}
+              </Link>
+              {customer ? (
+                <Link to="/account/orders" className="mdrawer__link" onClick={() => setMobileOpen(false)}>
+                  <ShoppingCart size={15} /> My orders
+                </Link>
+              ) : null}
               <Link to="/auth/admin/login" className="mdrawer__link" onClick={() => setMobileOpen(false)}>
                 <Lock size={15} /> Admin login
               </Link>

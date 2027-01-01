@@ -36,4 +36,5 @@ export const config = {
   uploadDir: resolveFromApiRoot(process.env.UPLOAD_DIR, 'uploads'),
   jwtSecret: process.env.JWT_SECRET,
   adminSessionTtl: process.env.ADMIN_SESSION_TTL || '12h',
+  customerSessionTtl: process.env.CUSTOMER_SESSION_TTL || '7d',
 };

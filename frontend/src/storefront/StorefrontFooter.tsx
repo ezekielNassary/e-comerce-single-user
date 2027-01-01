@@ -1,18 +1,13 @@
 import { Link } from 'react-router-dom';
 import { Headphones, Facebook, Instagram, Linkedin, Twitter, Youtube } from 'lucide-react';
+import { useStorefrontNav } from './nav';
 import { BRANDS, buildCategoryTree, PAYMENT_IMAGE, SITE } from './site';
 import type { StorefrontCategory } from '@/types';
 
-interface FooterProps {
-  categories: StorefrontCategory[];
-  onCategory: (slug: string | null) => void;
-  onOnSale: () => void;
-  onOnAll: () => void;
-}
-
 const SOCIAL_ICONS = { facebook: Facebook, instagram: Instagram, twitter: Twitter, linkedin: Linkedin, youtube: Youtube };
 
-export default function StorefrontFooter({ categories, onCategory, onOnSale, onOnAll }: FooterProps) {
+export default function StorefrontFooter({ categories }: { categories: StorefrontCategory[] }) {
+  const nav = useStorefrontNav();
   const tree = buildCategoryTree(categories);
   const subcats = categories
     .filter((category) => category.parentId !== null)
@@ -78,7 +73,7 @@ export default function StorefrontFooter({ categories, onCategory, onOnSale, onO
                   href="#products"
                   onClick={(event) => {
                     event.preventDefault();
-                    onCategory(category.slug);
+                    nav.goCategory(category.slug);
                   }}
                 >
                   {category.name}
@@ -88,7 +83,7 @@ export default function StorefrontFooter({ categories, onCategory, onOnSale, onO
                 href="#products"
                 onClick={(event) => {
                   event.preventDefault();
-                  onOnSale();
+                  nav.goOnSale();
                 }}
               >
                 Value of the Day
@@ -99,25 +94,10 @@ export default function StorefrontFooter({ categories, onCategory, onOnSale, onO
           <div className="site-footer__col">
             <h4 className="site-footer__heading">Customer Care</h4>
             <div className="site-footer__links">
+              <Link to="/account">My account</Link>
+              <Link to="/cart">Cart</Link>
+              <Link to="/account/orders">My orders</Link>
               <Link to="/auth/admin/login">Admin login</Link>
-              <a
-                href="#products"
-                onClick={(event) => {
-                  event.preventDefault();
-                  onOnAll();
-                }}
-              >
-                Featured products
-              </a>
-              <a
-                href="#products"
-                onClick={(event) => {
-                  event.preventDefault();
-                  onOnSale();
-                }}
-              >
-                SuperDeals
-              </a>
               <a href={`https://wa.me/${SITE.whatsapp}`} target="_blank" rel="noopener noreferrer">
                 Chat on WhatsApp
               </a>

@@ -23,7 +23,7 @@ export function hashPassword(password) {
 
 function signToken(admin) {
   return jwt.sign(
-    { sub: admin.id, role: admin.role, email: admin.email },
+    { sub: admin.id, role: admin.role, scope: 'admin', email: admin.email },
     config.jwtSecret,
     { expiresIn: config.adminSessionTtl, issuer: 'ecom-api' },
   );
@@ -67,6 +67,10 @@ export async function authenticateToken(token) {
     if (err && err.name === 'TokenExpiredError') {
       throw new ApiError(401, 'TOKEN_EXPIRED', 'Your session has expired, please sign in again');
     }
+    throw new ApiError(401, 'INVALID_TOKEN', 'Invalid session token, please sign in again');
+  }
+
+  if (payload.scope !== 'admin') {
     throw new ApiError(401, 'INVALID_TOKEN', 'Invalid session token, please sign in again');
   }
 

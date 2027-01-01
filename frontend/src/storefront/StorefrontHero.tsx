@@ -1,21 +1,14 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
+import { useStorefrontNav } from './nav';
 import {
-  buildCategoryTree, DEPT_SHORTCUTS, HERO_SLIDES, POPULAR_SUBCATS, PROMOS, type CategoryTree,
+  buildCategoryTree, DEPT_SHORTCUTS, HERO_SLIDES, POPULAR_SUBCATS, PROMOS,
 } from './site';
 import type { StorefrontCategory } from '@/types';
 
-interface HeroSectionProps {
-  categories: StorefrontCategory[];
-  activeCategory: string | null;
-  activeOnSale: boolean;
-  onCategory: (slug: string | null) => void;
-  onOnSale: () => void;
-  onOnAll: () => void;
-  onFeatured: () => void;
-}
-
-function HeroSlider({ onCategory, onOnAll }: Pick<HeroSectionProps, 'onCategory' | 'onOnAll'>) {
+function HeroSlider() {
+  const nav = useStorefrontNav();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -24,8 +17,6 @@ function HeroSlider({ onCategory, onOnAll }: Pick<HeroSectionProps, 'onCategory'
     const id = window.setInterval(() => setIndex((value) => (value + 1) % HERO_SLIDES.length), 6500);
     return () => window.clearInterval(id);
   }, [paused]);
-
-  const slide = HERO_SLIDES[index % HERO_SLIDES.length];
 
   return (
     <div className="hero-slider" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
@@ -43,13 +34,13 @@ function HeroSlider({ onCategory, onOnAll }: Pick<HeroSectionProps, 'onCategory'
               type="button"
               className="btn btn--primary hero-slide__cta"
               tabIndex={i === index ? 0 : -1}
-              onClick={() => (item.category ? onCategory(item.category) : onOnAll())}
+              onClick={() => (item.category ? nav.goCategory(item.category) : nav.goAll())}
             >
               {item.cta}
             </button>
           </div>
           <div className="hero-slide__media">
-            <img src={item.image} alt={slide.id === item.id ? item.title : ''} />
+            <img src={item.image} alt={i === index ? item.title : ''} />
           </div>
         </div>
       ))}
@@ -84,11 +75,12 @@ function HeroSlider({ onCategory, onOnAll }: Pick<HeroSectionProps, 'onCategory'
   );
 }
 
-function DepartmentsPanel({
-  tree, activeCategory, activeOnSale, onCategory, onOnSale, onOnAll, onFeatured,
-}: {
-  tree: CategoryTree;
-} & Omit<HeroSectionProps, 'categories'>) {
+function DepartmentsPanel({ categories }: { categories: StorefrontCategory[] }) {
+  const nav = useStorefrontNav();
+  const [searchParams] = useSearchParams();
+  const activeCategory = searchParams.get('category');
+  const activeOnSale = searchParams.get('on_sale') === '1';
+  const tree = buildCategoryTree(categories);
   const popular = POPULAR_SUBCATS.map((slug) => tree.bySlug(slug)).filter(Boolean) as StorefrontCategory[];
 
   const click = (
@@ -96,10 +88,9 @@ function DepartmentsPanel({
     target: { category?: string | null; onSale?: boolean; featured?: boolean },
   ) => {
     event.preventDefault();
-    if (target.onSale) onOnSale();
-    else if (target.featured) onFeatured();
-    else if (target.category) onCategory(target.category);
-    else onOnAll();
+    if (target.onSale) nav.goOnSale();
+    else if (target.category) nav.goCategory(target.category);
+    else nav.goAll();
   };
 
   return (
@@ -147,25 +138,15 @@ function DepartmentsPanel({
   );
 }
 
-export default function StorefrontHero({
-  categories, activeCategory, activeOnSale, onCategory, onOnSale, onOnAll, onFeatured,
-}: HeroSectionProps) {
-  const tree = buildCategoryTree(categories);
+export default function StorefrontHero({ categories }: { categories: StorefrontCategory[] }) {
+  const nav = useStorefrontNav();
 
   return (
     <section className="hero-section">
       <div className="container">
         <div className="hero-grid">
-          <DepartmentsPanel
-            tree={tree}
-            activeCategory={activeCategory}
-            activeOnSale={activeOnSale}
-            onCategory={onCategory}
-            onOnSale={onOnSale}
-            onOnAll={onOnAll}
-            onFeatured={onFeatured}
-          />
-          <HeroSlider onCategory={onCategory} onOnAll={onOnAll} />
+          <DepartmentsPanel categories={categories} />
+          <HeroSlider />
         </div>
 
         <div className="promo-grid">
@@ -176,9 +157,9 @@ export default function StorefrontHero({
               className="promo"
               onClick={(event) => {
                 event.preventDefault();
-                if (promo.onSale) onOnSale();
-                else if (promo.category) onCategory(promo.category);
-                else onOnAll();
+                if (promo.onSale) nav.goOnSale();
+                else if (promo.category) nav.goCategory(promo.category);
+                else nav.goAll();
               }}
             >
               <img src={promo.image} alt="" className="promo__img" />

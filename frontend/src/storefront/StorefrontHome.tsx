@@ -1,25 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { CircleAlert, Package, ShoppingCart, X } from 'lucide-react';
 import { fetchStorefrontCategories, fetchStorefrontProducts } from '@/api/storefront';
 import { formatNumber } from '@/lib/format';
-import { formatSh as formatMoney } from './site';
 import type { Product } from '@/types';
-import './storefront.css';
-import StorefrontHeader from './StorefrontHeader';
+import { formatSh as formatMoney, buildCategoryTree } from './site';
+import { useStorefrontNav } from './nav';
 import StorefrontHero from './StorefrontHero';
-import StorefrontFooter from './StorefrontFooter';
 import StorefrontProductCard from './StorefrontProductCard';
-import { buildCategoryTree } from './site';
 
-interface Filters {
-  search: string;
-  category: string | null;
-  onSale: boolean;
-}
-
-const EMPTY_FILTERS: Filters = { search: '', category: null, onSale: false };
 const PAGE_SIZE = 12;
 const MAX_LIMIT = 60; // storefront API caps `limit` at 60
 
@@ -222,13 +212,34 @@ function BestDeals({ products, onShop }: { products: Product[]; onShop: () => vo
   );
 }
 
-export default function StorefrontApp() {
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+export default function StorefrontHome() {
+  const nav = useStorefrontNav();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [pages, setPages] = useState(1);
+
+  const search = (searchParams.get('search') ?? '').trim();
+  const category = searchParams.get('category');
+  const onSale = searchParams.get('on_sale') === '1';
+  const filterKey = `${search}|${category ?? ''}|${onSale ? '1' : ''}`;
 
   useEffect(() => {
     document.title = 'IKI Group — House of Quality | Home Appliances, Kitchen & Electronics';
   }, []);
+
+  // Every filter change starts back at page 1.
+  useEffect(() => {
+    setPages(1);
+  }, [filterKey]);
+
+  // Navigation helpers append #products — scroll to the grid after the route updates.
+  useEffect(() => {
+    if (location.hash !== '#products') return undefined;
+    const id = window.setTimeout(() => {
+      document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 90);
+    return () => window.clearTimeout(id);
+  }, [location.key, location.hash]);
 
   const categoriesQuery = useQuery({
     queryKey: ['storefront', 'categories'],
@@ -238,31 +249,14 @@ export default function StorefrontApp() {
   const categories = categoriesQuery.data?.data ?? [];
   const tree = useMemo(() => buildCategoryTree(categories), [categories]);
 
-  const scrollToProducts = () => {
-    window.setTimeout(() => {
-      document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 30);
-  };
-
-  const apply = (next: Partial<Filters>, scroll = true) => {
-    setFilters((previous) => ({ ...previous, ...next }));
-    setPages(1);
-    if (scroll) scrollToProducts();
-  };
-
-  const onCategory = (slug: string | null) => apply({ category: slug, search: '', onSale: false });
-  const onOnSale = () => apply({ category: null, search: '', onSale: true });
-  const onOnAll = () => apply({ ...EMPTY_FILTERS });
-  const onSearch = (term: string, slug?: string | null) => apply({ search: term, category: slug ?? null, onSale: false });
-
   const productsQuery = useQuery({
-    queryKey: ['storefront', 'products', filters, pages],
+    queryKey: ['storefront', 'products', { search, category, onSale, pages }],
     queryFn: ({ signal }) => fetchStorefrontProducts({
       limit: Math.min(MAX_LIMIT, pages * PAGE_SIZE),
       page: 1,
-      search: filters.search || undefined,
-      category: filters.category ?? undefined,
-      onSale: filters.onSale || undefined,
+      search: search || undefined,
+      category: category ?? undefined,
+      onSale: onSale || undefined,
       sort: 'created_at',
       order: 'desc',
     }, signal),
@@ -284,49 +278,31 @@ export default function StorefrontApp() {
 
   const products = productsQuery.data?.data ?? [];
   const meta = productsQuery.data?.meta;
-  const activeCategory = filters.category ? tree.bySlug(filters.category) : undefined;
-  const hasFilter = Boolean(filters.search || filters.category || filters.onSale);
+  const activeCategory = category ? tree.bySlug(category) : undefined;
+  const hasFilter = Boolean(search || category || onSale);
 
-  const resultsTitle = filters.search
-    ? `Results for “${filters.search}”`
+  const resultsTitle = search
+    ? `Results for “${search}”`
     : activeCategory
       ? activeCategory.name
-      : filters.onSale
+      : onSale
         ? 'On Sale'
         : 'Featured Products';
 
   const canLoadMore = Boolean(meta?.hasNextPage) && (meta?.total ?? 0) > products.length && Math.min(MAX_LIMIT, pages * PAGE_SIZE) < (meta?.total ?? 0);
 
   return (
-    <div className="sf-app">
-      <StorefrontHeader
-        categories={categories}
-        activeCategory={filters.category}
-        activeOnSale={filters.onSale}
-        onSearch={onSearch}
-        onCategory={onCategory}
-        onOnSale={onOnSale}
-        onOnAll={onOnAll}
-      />
-
-      <StorefrontHero
-        categories={categories}
-        activeCategory={filters.category}
-        activeOnSale={filters.onSale}
-        onCategory={onCategory}
-        onOnSale={onOnSale}
-        onOnAll={onOnAll}
-        onFeatured={onOnAll}
-      />
+    <>
+      <StorefrontHero categories={categories} />
 
       <section className="section deals-section">
         <div className="container deals-grid">
-          <SpecialOffer product={dealProduct} onShop={onOnSale} />
+          <SpecialOffer product={dealProduct} onShop={nav.goOnSale} />
           <ProductTabs />
         </div>
       </section>
 
-      <BestDeals products={bestDealsQuery.data?.data ?? []} onShop={onOnSale} />
+      <BestDeals products={bestDealsQuery.data?.data ?? []} onShop={nav.goOnSale} />
 
       <section className="section" id="products">
         <div className="container">
@@ -341,8 +317,8 @@ export default function StorefrontApp() {
             </div>
             {hasFilter ? (
               <span className="sf-chip">
-                {filters.search ? `Search: ${filters.search}` : filters.onSale ? 'On sale only' : activeCategory?.name}
-                <button type="button" onClick={() => apply({ ...EMPTY_FILTERS })} aria-label="Clear filters">
+                {search ? `Search: ${search}` : onSale ? 'On sale only' : activeCategory?.name}
+                <button type="button" onClick={() => nav.goAll()} aria-label="Clear filters">
                   <X size={14} />
                 </button>
               </span>
@@ -394,8 +370,6 @@ export default function StorefrontApp() {
           </p>
         </div>
       </section>
-
-      <StorefrontFooter categories={categories} onCategory={onCategory} onOnSale={onOnSale} onOnAll={onOnAll} />
-    </div>
+    </>
   );
 }

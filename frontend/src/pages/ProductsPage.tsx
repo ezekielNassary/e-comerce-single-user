@@ -707,6 +707,7 @@ export default function ProductsPage() {
   const debouncedSearch = useDebouncedValue(searchInput, 350);
   const [statusFilter, setStatusFilter] = useState<'' | 'published' | 'draft'>('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [stockFilter, setStockFilter] = useState<'' | 'in_stock' | 'low_stock' | 'out_of_stock'>('');
   const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }]);
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
 
@@ -723,7 +724,7 @@ export default function ProductsPage() {
 
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [debouncedSearch, statusFilter, categoryFilter]);
+  }, [debouncedSearch, statusFilter, categoryFilter, stockFilter]);
 
   const categoriesQuery = useQuery({
     queryKey: ['categories'],
@@ -736,7 +737,7 @@ export default function ProductsPage() {
   const categoryId = categoryFilter ? Number(categoryFilter) : null;
 
   const productsQuery = useQuery({
-    queryKey: ['products', 'list', pagination.pageIndex, pagination.pageSize, debouncedSearch, statusFilter, categoryId, sortKey, order],
+    queryKey: ['products', 'list', pagination.pageIndex, pagination.pageSize, debouncedSearch, statusFilter, categoryId, stockFilter, sortKey, order],
     queryFn: ({ signal }) =>
       fetchProducts(
         {
@@ -745,6 +746,7 @@ export default function ProductsPage() {
           search: debouncedSearch || undefined,
           status: statusFilter,
           categoryId,
+          stockStatus: stockFilter,
           sort: sortKey,
           order,
         },
@@ -895,12 +897,13 @@ export default function ProductsPage() {
   const totalPages = meta?.totalPages ?? 1;
   const from = total > 0 ? (currentPage - 1) * pagination.pageSize + 1 : 0;
   const to = Math.min(total, currentPage * pagination.pageSize);
-  const hasActiveFilters = Boolean(searchInput || statusFilter || categoryFilter);
+  const hasActiveFilters = Boolean(searchInput || statusFilter || categoryFilter || stockFilter);
 
   const resetFilters = () => {
     setSearchInput('');
     setStatusFilter('');
     setCategoryFilter('');
+    setStockFilter('');
   };
 
   const onSaved = (product: Product, wasEdit: boolean, uploadError: string | null) => {
@@ -980,6 +983,17 @@ export default function ProductsPage() {
                 {category.parentId ? `— ${category.name}` : category.name}
               </option>
             ))}
+          </select>
+
+          <select
+            value={stockFilter}
+            onChange={(event) => setStockFilter(event.target.value as '' | 'in_stock' | 'low_stock' | 'out_of_stock')}
+            aria-label="Filter by stock status"
+          >
+            <option value="">All stock</option>
+            <option value="in_stock">In stock</option>
+            <option value="low_stock">Low stock (≤ 5 units)</option>
+            <option value="out_of_stock">Out of stock</option>
           </select>
 
           {hasActiveFilters ? (

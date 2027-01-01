@@ -2,7 +2,7 @@
 
 Single-user e-commerce — a **Node.js + Express + MySQL** API with a **Vite + React + TypeScript** frontend (port 5173): a **public landing page at `/`**, an **admin login at `/auth/admin/login`**, and a protected **admin dashboard under `/admin/*`** built with TanStack Query + TanStack Table. The frontend builds into `api/dist`, which the backend serves with SPA fallback on one port.
 
-> Status: **storefront + products & categories CRUD** — the public landing is a faithful IKI Group storefront on port 5173; admin authentication (bcrypt + JWT) protects `/admin/*`; categories (34 IKI departments + subcategories) and products can be created, edited, published/drafted and deleted from the admin, including **multi-image upload** (up to 8 photos per product, primary image selection) with files stored under `api/uploads/products/`. Next: orders, customers and store settings.
+> Status: **full storefront commerce** — IKI Group storefront on port 5173 (home, **cart**, **customer accounts**, **checkout → orders**, account order history); admin authentication protects `/admin/*`; products (CRUD + multi-image upload + **stock status filters**), categories (34 IKI departments + subcategories), **Orders** (fulfilment + payment status, cancel restocks) and **Customers** (accounts + spend stats) are all managed from the admin. Orders lock product rows, validate stock and published status, decrement units atomically (customers cannot buy more than available / out-of-stock products). Next: store settings, product detail pages, online payment gateway.
 
 ---
 
@@ -25,7 +25,7 @@ e-comerce-single-user/
 ├── api/                          backend (Node.js + Express + MySQL)
 │   ├── .env.example  .env        environment (real .env is gitignored)
 │   ├── database/
-│   │   └── schema.sql            starter schema: admin_users, categories, products, product_images
+│   │   └── schema.sql            schema: admin_users, categories, products, product_images, customers, orders, order_items
 │   ├── scripts/
 │   │   ├── db-setup.js           applies database/schema.sql
 │   │   ├── seed.js               starter demo data (5 categories, 27 products + default admin)
@@ -42,8 +42,8 @@ e-comerce-single-user/
 │       ├── routes/               auth.routes.js, storefront.routes.js, product.routes.js, category.routes.js, index.js
 │       ├── controllers/          auth, storefront, product, category, status
 │       ├── services/             auth (bcrypt/JWT), storefront, product, category (validation, pagination, DTOs)
-│       ├── models/               adminUser.model.js, product.model.js, category.model.js (parameterised SQL)
-│       ├── middlewares/          requireAdmin.js (bearer token guard), upload.js (multer image uploads), requestId.js, error.js
+│       ├── models/               adminUser, customer, order, product, category models (parameterised SQL)
+│       ├── middlewares/          requireAdmin.js, requireCustomer.js, upload.js (multer image uploads), requestId.js, error.js
 │       └── utils/                ApiError, logger, asyncHandler, pagination helpers
 └── frontend/                     public landing + admin dashboard (Vite + React + TypeScript)
     ├── vite.config.ts            port 5173, proxies /api /uploads /health → :4004, build → ../api/dist
@@ -152,9 +152,21 @@ The pool is created lazily, so the API still boots (and fails readiness honestly
 | POST | `/api/v1/auth/admin/login` | public | `{ email, password }` → `{ token, tokenType: "Bearer", expiresIn, user }` |
 | GET | `/api/v1/auth/admin/me` | admin | current admin from the bearer token |
 | POST | `/api/v1/auth/admin/logout` | admin | stateless; client discards the token |
+| POST | `/api/v1/auth/customer/register` | public | `{ name, email, phone?, password }` → `{ token, user }` (`201`); `409 EMAIL_TAKEN`, password ≥ 8 chars |
+| POST | `/api/v1/auth/customer/login` | public | `{ email, password }` → customer bearer token (7 days); `401 INVALID_CREDENTIALS` |
+| GET | `/api/v1/auth/customer/me` | customer | current customer from the customer token |
+| POST | `/api/v1/auth/customer/logout` | customer | stateless |
+| POST | `/api/v1/storefront/orders` | customer | checkout — `{ items: [{ product_id, quantity }], delivery_method: "standard"\|"express", payment_method: "cod"\|"mpesa"\|"airtel"\|"tigo"\|"card", shipping: { name, phone, email?, address, city, notes? } }` (`201`). Locks product rows (`FOR UPDATE`), rejects draft/unpublished or insufficient stock with `409 STOCK_PROBLEM` + `details.items[]`, snapshots prices, decrements stock atomically. Delivery: standard Sh 15,000 (free ≥ Sh 500,000), express Sh 40,000 |
+| GET | `/api/v1/account/orders` | customer | the signed-in customer's orders with items + pagination meta |
+| GET | `/api/v1/account/orders/:id` | customer | one order belonging to the customer (`404` otherwise) |
 | GET | `/api/v1/storefront/products` | public | **published only**; `limit` (default 8, max 60), `page`, `search`, `category` (slug, includes its subcategories) or `category_id`, `on_sale=1`, `featured=1`, `sort` (`created_at`\|`name`\|`price`\|`featured`) |
 | GET | `/api/v1/storefront/categories` | public | active categories (flat, with `parentId`) + published counts |
-| GET | `/api/v1/products` | admin | paginated list. Query: `page` (default 1), `limit` (default 10, max 100), `search` (name/sku/slug), `status` (`draft`\|`published`), `category_id`, `sort` (`created_at`\|`updated_at`\|`name`\|`price`\|`stock`\|`status`), `order` (`asc`\|`desc`) |
+| GET | `/api/v1/products` | admin | paginated list. Query: `page` (default 1), `limit` (default 10, max 100), `search` (name/sku/slug), `status` (`draft`\|`published`), `category_id`, `stock_status` (`in_stock`\|`low_stock`\|`out_of_stock`), `sort` (`created_at`\|`updated_at`\|`name`\|`price`\|`stock`\|`status`), `order` (`asc`\|`desc`) |
+| GET | `/api/v1/orders` | admin | paginated orders: `page`, `limit`, `search` (order number / customer / phone), `status`, `sort` (`created_at`\|`total`\|`status`\|`order_number`), `order` |
+| GET | `/api/v1/orders/:id` | admin | full order: customer, shipping, items, totals |
+| PATCH | `/api/v1/orders/:id` | admin | `{ status?, payment_status? }`; cancelling restocks every line (once — cancelled orders cannot be reopened), delivering marks an unpaid order paid |
+| GET | `/api/v1/customers` | admin | paginated customers with `ordersCount`, `totalSpent` (excl. cancelled), `lastOrderAt`; `search` name/email/phone, `sort` `created_at`\|`name`\|`orders_count`\|`total_spent` |
+| GET | `/api/v1/customers/:id` | admin | customer profile + recent orders |
 | POST | `/api/v1/products` | admin | create — `{ name*, price*, slug?, sku?, category_id?, compare_price?, stock?, status?, is_featured?, short_description?, description? }` (`201`); slug auto-generated & unique, SKU unique (`409 SKU_TAKEN`, `409 SLUG_TAKEN`) |
 | GET | `/api/v1/products/:id` | admin | full product incl. `description` + `images[]` (`{ id, path, altText, sortOrder, isPrimary }`) |
 | PATCH/PUT | `/api/v1/products/:id` | admin | partial update (any of the create fields) |
@@ -189,8 +201,11 @@ Products list response:
 }
 ```
 
-### Database schema (starter)
-- `admin_users` — admin accounts (name, email, password_hash bcrypt, role, is_active) — login wired
+### Database schema
+- `admin_users` — admin accounts (name, email, password_hash bcrypt, role, is_active) — admin login
+- `customers` — storefront accounts (name, email unique, phone, password_hash bcrypt, is_active, created_at)
+- `orders` — order_number (e.g. `IKI-20270101-1944`), customer_id (SET NULL), status (`pending|confirmed|processing|shipped|delivered|cancelled`), payment_method (`cod|mpesa|airtel|tigo|card`), payment_status (`unpaid|paid|refunded`), subtotal, shipping_fee, total, shipping_name/phone/email/address/city/notes, timestamps
+- `order_items` — order_id (cascade), product_id (SET NULL), name/sku/unit_price/line_total snapshots + quantity
 - `categories` — name, slug (unique), description, image, is_active, sort_order, optional `parent_id`
 - `products` — category_id, name, slug (unique), sku (unique), short_description, description,
   `price DECIMAL(12,2)`, `compare_price`, `stock`, `status ENUM('draft','published')`, `is_featured`
@@ -219,7 +234,22 @@ Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` 
   form when a valid token already exists. The token lives in `localStorage` (`ecom_admin_token_v1`) and is sent
   as `Authorization: Bearer` by `api/http.ts`; sign out clears it and the query cache.
 - **Shell** — `AdminLayout` with a dark sidebar (Dashboard, Products, Categories, Orders, Customers, Settings, all under `/admin/*`), sticky topbar with page title, live API status pill (`/health/ready`, polled every 30 s), signed-in admin name/email and a sign-out button. Sidebar collapses into a slide-over drawer below 1024px.
-- **Dashboard** — live counters from the API (total / published / draft products, categories), roadmap + wired checklist, current endpoint list.
+- **Storefront cart, checkout & account** (`/cart`, `/checkout`, `/account`, `/account/login`, `/account/register`, `/account/orders`, `/account/orders/:id`) —
+  - Cart: slide-out-free cart stored in `localStorage` (`iki_cart_v1`) via `CartProvider` (`storefront/cart.tsx`); product
+    cards add to cart (disabled when out of stock, clamps to available units, toast feedback), header cart shows live
+    count + subtotal, cart page has quantity steppers limited by stock, remove, clear, free-delivery progress note
+    (free standard delivery over Sh 500,000, otherwise Sh 15,000 shown) and an estimated total.
+  - Checkout: requires a signed-in customer (otherwise a sign-in/create-account prompt keeps `redirect=/checkout`);
+    delivery details form (prefilled from the account), standard vs express delivery (Sh 15,000 / Sh 40,000),
+    payment method choice (cash on delivery, M-Pesa, Airtel Money, Tigo Pesa, card/bank — prompts sent by the team,
+    no card data collected), summary with items and totals; placing the order calls `POST /storefront/orders`,
+    clears the cart and lands on the order page with a success banner. Stock/validation errors from the API are
+    shown inline (e.g. “Only 3 left of …”).
+  - Account: customer login/register (bcrypt + 7-day customer token in `localStorage` `iki_customer_token_v1`,
+    completely separate from the admin token), profile card with sign out, orders list (status pills, items, total)
+    and an order detail page with a 5-step progress timeline (cancelled orders show a notice), items, totals,
+    delivery address and payment status. Storefront guards use `RequireCustomer`.
+- **Dashboard** — live counters from the API (total / published / draft products, categories, orders, customers), roadmap + wired checklist, current endpoint list.
 - **Products (full CRUD)** — TanStack Query + TanStack Table, fully server-side:
   - pagination (`page`, `limit`) with 10 / 20 / 50 rows per page and Prev/Next pager
   - debounced search (name, SKU, slug), status filter, category filter (subcategories indented)
@@ -244,15 +274,24 @@ Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` 
   The 34 IKI categories (5 departments + 29 subcategories) were imported with `npm run categories:import-iki`
   (`api/scripts/import-iki-categories.js`, reads `../iki-group-ecommerce/server/data/categories.json`;
   matches existing rows by slug then name so it is safe to re-run).
-- **Orders / Customers / Settings** — placeholder panels describing what will be built next.
+- **Orders (admin)** — server-side table of storefront orders (search by order number / customer / phone, status
+  filter, sort by date/total/status, pagination). **View** opens a detail dialog with customer + delivery blocks,
+  line items, totals, and fulfilment/payment selects: saving calls `PATCH /orders/:id`; cancelling warns that stock
+  will be returned (and is blocked afterwards — cancelled orders are final), delivering an unpaid order marks it paid.
+- **Customers (admin)** — customer accounts table (avatar initials, email, phone, orders count, total spent, last
+  order, join date) with search and sorting; **View** shows contact + activity and the recent orders list.
+- **Products stock status** — the products toolbar has a stock filter (All stock / In stock / Low stock ≤ 5 units /
+  Out of stock) backed by `stock_status`; the Stock column shows units or “Out of stock”, and the product form label
+  explains that stock units = 0 makes the product unbuyable.
+- **Settings** — placeholder panel describing what will be built next.
 - `VITE_API_BASE_URL` can override the default `/api/v1` base URL (public build-time value only).
 
 ## 6. Next steps
 
-1. **Orders & customers** — schema (orders, order_items, customers), list + detail views, status management.
-2. **Store settings** — store profile, currency, delivery/payment settings.
-3. **Storefront expansion** — product detail pages, category landing pages, cart + checkout on top of `/api/v1/storefront` (the IKI storefront is the reference).
-4. **Auth hardening** — move the token to an httpOnly cookie (or add refresh tokens), add login rate limiting and a change-password screen in Settings.
+1. **Store settings** — store profile, currency, delivery/payment settings (currently delivery fees live in code).
+2. **Storefront expansion** — dedicated product detail pages, richer category landing pages.
+3. **Online payments** — wire M-Pesa / Airtel Money / Tigo Pesa prompts to a payment API (today they are collected on delivery/confirmation).
+4. **Auth hardening** — move tokens to httpOnly cookies (or add refresh tokens), add login rate limiting and a change-password screen in Settings.
 
 ---
 

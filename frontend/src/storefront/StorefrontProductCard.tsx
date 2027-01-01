@@ -1,14 +1,23 @@
 import { Package, ShoppingCart } from 'lucide-react';
 import { formatSh as formatMoney } from './site';
+import { useCart } from './cart';
 import type { Product } from '@/types';
 
 /** IKI/Electro-style product tile (pcard classes come from storefront.css). */
 export default function StorefrontProductCard({ product, compact = false }: { product: Product; compact?: boolean }) {
+  const { add } = useCart();
   const oldPrice = product.comparePrice && product.comparePrice > product.price ? product.comparePrice : null;
   const discount = oldPrice ? Math.round(((oldPrice - product.price) / oldPrice) * 100) : 0;
+  const outOfStock = product.stock <= 0;
+
+  const stockLabel = outOfStock
+    ? 'Out of stock'
+    : product.stock <= 5
+      ? `Only ${product.stock} left`
+      : 'In stock';
 
   return (
-    <article className={`pcard ${compact ? 'pcard--compact' : ''} ${oldPrice ? 'pcard--sale' : ''}`}>
+    <article className={`pcard ${compact ? 'pcard--compact' : ''} ${oldPrice ? 'pcard--sale' : ''} ${outOfStock ? 'pcard--out' : ''}`}>
       <div className="pcard__cats">
         <span>{product.category?.name ?? 'Product'}</span>
       </div>
@@ -25,9 +34,9 @@ export default function StorefrontProductCard({ product, compact = false }: { pr
         <span className="rating">
           <span
             className="rating__value"
-            style={{ fontWeight: 600, color: product.stock > 0 ? 'var(--green)' : 'var(--sale)' }}
+            style={{ fontWeight: 600, color: outOfStock ? 'var(--sale)' : product.stock <= 5 ? '#b45309' : 'var(--green)' }}
           >
-            {product.stock > 0 ? 'In stock' : 'Out of stock'}
+            {stockLabel}
           </span>
         </span>
       </div>
@@ -36,9 +45,16 @@ export default function StorefrontProductCard({ product, compact = false }: { pr
           <span className={`price__now ${oldPrice ? 'price__now--sale' : ''}`}>{formatMoney(product.price)}</span>
           {oldPrice ? <del className="price__old">{formatMoney(oldPrice)}</del> : null}
         </span>
-        <span className="pcard__cart" title="Cart & checkout come with the storefront phase" aria-hidden="true">
+        <button
+          type="button"
+          className="pcard__cart"
+          onClick={() => add(product)}
+          disabled={outOfStock}
+          title={outOfStock ? 'Out of stock' : 'Add to cart'}
+          aria-label={outOfStock ? `${product.name} is out of stock` : `Add ${product.name} to cart`}
+        >
           <ShoppingCart size={16} />
-        </span>
+        </button>
       </div>
     </article>
   );

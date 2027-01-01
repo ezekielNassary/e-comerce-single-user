@@ -1,5 +1,6 @@
 /** Tiny typed fetch wrapper around the API (`/api/v1` by default, proxied by Vite in dev). */
 import { getToken } from '@/lib/auth';
+import { getCustomerToken } from '@/lib/customerAuth';
 
 const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api/v1').replace(/\/$/, '');
 
@@ -26,14 +27,17 @@ export function withQuery(path: string, params: Record<string, QueryValue> = {})
   return qs ? `${path}?${qs}` : path;
 }
 
+export type AuthScope = 'admin' | 'customer';
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
+  auth?: AuthScope;
 }
 
-async function request<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
-  const token = getToken();
+async function request<T>(path: string, { method = 'GET', body, signal, auth = 'admin' }: RequestOptions = {}): Promise<T> {
+  const token = auth === 'customer' ? getCustomerToken() : getToken();
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -67,29 +71,35 @@ export function apiGet<T>(
   path: string,
   params?: Record<string, QueryValue>,
   signal?: AbortSignal,
+  auth: AuthScope = 'admin',
 ): Promise<T> {
-  return request<T>(withQuery(path, params), { method: 'GET', signal });
+  return request<T>(withQuery(path, params), { method: 'GET', signal, auth });
 }
 
-export function apiPost<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  return request<T>(path, { method: 'POST', body: body ?? {}, signal });
+export function apiPost<T>(path: string, body?: unknown, signal?: AbortSignal, auth: AuthScope = 'admin'): Promise<T> {
+  return request<T>(path, { method: 'POST', body: body ?? {}, signal, auth });
 }
 
-export function apiPut<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  return request<T>(path, { method: 'PUT', body: body ?? {}, signal });
+export function apiPut<T>(path: string, body?: unknown, signal?: AbortSignal, auth: AuthScope = 'admin'): Promise<T> {
+  return request<T>(path, { method: 'PUT', body: body ?? {}, signal, auth });
 }
 
-export function apiPatch<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  return request<T>(path, { method: 'PATCH', body: body ?? {}, signal });
+export function apiPatch<T>(path: string, body?: unknown, signal?: AbortSignal, auth: AuthScope = 'admin'): Promise<T> {
+  return request<T>(path, { method: 'PATCH', body: body ?? {}, signal, auth });
 }
 
-export function apiDelete<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return request<T>(path, { method: 'DELETE', signal });
+export function apiDelete<T>(path: string, signal?: AbortSignal, auth: AuthScope = 'admin'): Promise<T> {
+  return request<T>(path, { method: 'DELETE', signal, auth });
 }
 
 /** Multipart upload (do not set Content-Type — the browser adds the boundary). */
-export async function apiUpload<T>(path: string, formData: FormData, signal?: AbortSignal): Promise<T> {
-  const token = getToken();
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  signal?: AbortSignal,
+  auth: AuthScope = 'admin',
+): Promise<T> {
+  const token = auth === 'customer' ? getCustomerToken() : getToken();
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
 

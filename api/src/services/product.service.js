@@ -52,6 +52,7 @@ export async function listProducts(queryParams = {}) {
     search: typeof queryParams.search === 'string' ? queryParams.search.trim().slice(0, 120) : '',
     status: ['draft', 'published'].includes(queryParams.status) ? queryParams.status : '',
     categoryId: Number.parseInt(queryParams.category_id, 10) || null,
+    stockStatus: ['in_stock', 'out_of_stock', 'low_stock'].includes(queryParams.stock_status) ? queryParams.stock_status : '',
   };
 
   const [rows, total] = await Promise.all([

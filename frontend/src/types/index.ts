@@ -130,3 +130,95 @@ export interface ApiErrorEnvelope {
     requestId?: string;
   };
 }
+
+/* ------------------------------- customers -------------------------------- */
+
+export interface Customer {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface CustomerRow extends Customer {
+  ordersCount: number;
+  totalSpent: number;
+  lastOrderAt: string | null;
+}
+
+export interface CustomerListResponse {
+  data: CustomerRow[];
+  meta: PaginationMeta;
+}
+
+export interface CustomerOrderSummary {
+  id: number;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  total: number;
+  itemCount: number;
+  createdAt: string;
+}
+
+export interface CustomerDetail extends CustomerRow {
+  orders: CustomerOrderSummary[];
+}
+
+export interface CustomerAuthResponse {
+  token: string;
+  tokenType: 'Bearer';
+  expiresIn: string;
+  user: Customer;
+}
+
+/* --------------------------------- orders --------------------------------- */
+
+export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+export type PaymentMethod = 'cod' | 'mpesa' | 'airtel' | 'tigo' | 'card';
+export type PaymentStatus = 'unpaid' | 'paid' | 'refunded';
+
+export interface OrderItem {
+  id: number;
+  orderId: number;
+  productId: number | null;
+  name: string;
+  sku: string | null;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface OrderShipping {
+  name: string;
+  phone: string;
+  email: string | null;
+  address: string;
+  city: string;
+  notes: string | null;
+}
+
+export interface Order {
+  id: number;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  subtotal: number;
+  shippingFee: number;
+  total: number;
+  customer: { id: number; name: string; email: string; phone: string | null } | null;
+  shipping: OrderShipping;
+  itemCount: number;
+  unitsCount: number;
+  items: OrderItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderListResponse {
+  data: Order[];
+  meta: PaginationMeta;
+}
