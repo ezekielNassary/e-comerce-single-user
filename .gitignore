@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# environment
+.env
+.env.local
+
+# build output (frontend builds into api/dist)
+dist/
+api/dist/
+
+# uploads (user content)
+api/uploads/*
+!api/uploads/.gitkeep
+
+# logs & misc
+*.log
+npm-debug.log*
+.DS_Store
+.vscode/
+.idea/
+coverage/

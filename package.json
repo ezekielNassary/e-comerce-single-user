@@ -1,0 +1,16 @@
+{
+  "name": "ecom-single-user",
+  "version": "0.1.0",
+  "private": true,
+  "description": "E-commerce single-user store admin — Node.js/Express/MySQL API + Vite React TypeScript dashboard",
+  "scripts": {
+    "api:dev": "npm --prefix api run dev",
+    "api:start": "npm --prefix api run start",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix api run start",
+    "install:all": "npm --prefix api install --include=dev && npm --prefix frontend install --include=dev",
+    "db:setup": "npm --prefix api run db:setup",
+    "seed": "npm --prefix api run seed"
+  }
+}
