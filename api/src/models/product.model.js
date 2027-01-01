@@ -9,9 +9,10 @@ export const SORT_COLUMNS = {
   price: 'p.price',
   stock: 'p.stock',
   status: 'p.status',
+  featured: 'p.is_featured',
 };
 
-function buildWhere({ search, status, categoryId }) {
+function buildWhere({ search, status, categoryId, categoryIds, onSale, featured }) {
   const clauses = [];
   const params = [];
 
@@ -28,6 +29,16 @@ function buildWhere({ search, status, categoryId }) {
     clauses.push('p.category_id = ?');
     params.push(categoryId);
   }
+  if (Array.isArray(categoryIds)) {
+    if (!categoryIds.length) {
+      clauses.push('1 = 0');
+    } else {
+      clauses.push(`p.category_id IN (${categoryIds.map(() => '?').join(', ')})`);
+      params.push(...categoryIds);
+    }
+  }
+  if (onSale) clauses.push('p.compare_price IS NOT NULL AND p.compare_price > p.price');
+  if (featured) clauses.push('p.is_featured = 1');
   return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
 }
 
@@ -44,16 +55,16 @@ const SELECT = `
   LEFT JOIN categories c ON c.id = p.category_id
 `;
 
-export async function findPage({ search, status, categoryId, limit, offset, sort, order }) {
-  const { where, params } = buildWhere({ search, status, categoryId });
+export async function findPage({ search, status, categoryId, categoryIds, onSale, featured, limit, offset, sort, order }) {
+  const { where, params } = buildWhere({ search, status, categoryId, categoryIds, onSale, featured });
   const column = SORT_COLUMNS[sort] || SORT_COLUMNS.created_at;
   const direction = order === 'ASC' ? 'ASC' : 'DESC';
   const sql = `${SELECT} ${where} ORDER BY ${column} ${direction}, p.id ${direction} LIMIT ? OFFSET ?`;
   return query(sql, [...params, limit, offset]);
 }
 
-export async function count({ search, status, categoryId }) {
-  const { where, params } = buildWhere({ search, status, categoryId });
+export async function count({ search, status, categoryId, categoryIds, onSale, featured }) {
+  const { where, params } = buildWhere({ search, status, categoryId, categoryIds, onSale, featured });
   const rows = await query(`SELECT COUNT(*) AS total FROM products p ${where}`, params);
   return Number(rows[0]?.total || 0);
 }

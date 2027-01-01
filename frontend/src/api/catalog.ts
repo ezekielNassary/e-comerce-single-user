@@ -1,5 +1,5 @@
-import { apiGet, type QueryValue } from './http';
-import type { CategoryListResponse, ProductListResponse, ProductStatus } from '@/types';
+import { apiDelete, apiGet, apiPatch, apiPost, type QueryValue } from './http';
+import type { Category, CategoryInput, CategoryListResponse, ProductListResponse, ProductStatus } from '@/types';
 
 export type ProductSortKey = 'name' | 'price' | 'stock' | 'status' | 'created_at' | 'updated_at';
 
@@ -28,6 +28,18 @@ export function fetchProducts(params: ProductParams, signal?: AbortSignal): Prom
 
 export function fetchCategories(signal?: AbortSignal): Promise<CategoryListResponse> {
   return apiGet<CategoryListResponse>('/categories', undefined, signal);
+}
+
+export function createCategory(payload: CategoryInput): Promise<{ data: Category }> {
+  return apiPost<{ data: Category }>('/categories', payload);
+}
+
+export function updateCategory(id: number, payload: CategoryInput): Promise<{ data: Category }> {
+  return apiPatch<{ data: Category }>(`/categories/${id}`, payload);
+}
+
+export function deleteCategory(id: number): Promise<{ ok: boolean; id: number }> {
+  return apiDelete<{ ok: boolean; id: number }>(`/categories/${id}`);
 }
 
 export interface ServiceStatus {

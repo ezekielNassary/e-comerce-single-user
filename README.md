@@ -2,7 +2,7 @@
 
 Single-user e-commerce — a **Node.js + Express + MySQL** API with a **Vite + React + TypeScript** frontend (port 5173): a **public landing page at `/`**, an **admin login at `/auth/admin/login`**, and a protected **admin dashboard under `/admin/*`** built with TanStack Query + TanStack Table. The frontend builds into `api/dist`, which the backend serves with SPA fallback on one port.
 
-> Status: **auth + landing in place** — the skeleton, database, health probes, admin authentication (bcrypt + JWT), protected admin routes, the public storefront landing and read-only catalogue views are done. Product CRUD (with multi-image upload / publish), categories CRUD, orders, customers and settings come next.
+> Status: **IKI storefront + category CRUD** — the public landing is now a faithful IKI Group storefront (Electro-style home: topbar, header, All Departments menu, hero slider, promos, deals, product grid with live filters, brands, footer) on port 5173; admin authentication (bcrypt + JWT) protects `/admin/*`; categories can be created, edited, reordered, hidden and deleted from `/admin/categories`. The 5 departments + 29 subcategories from the IKI taxonomy are imported. Product CRUD (with multi-image upload / publish), orders, customers and settings come next.
 
 ---
 
@@ -30,6 +30,7 @@ e-comerce-single-user/
 │   │   ├── db-setup.js           applies database/schema.sql
 │   │   ├── seed.js               starter demo data (5 categories, 27 products + default admin)
 │   │   ├── create-admin.js       `npm run admin:create` — create admin / reset password
+│   │   ├── import-iki-categories.js  `npm run categories:import-iki` — 5 departments + 29 subcategories
 │   │   └── health-check.js       `npm run health` → exits non-zero when not ready
 │   ├── uploads/                  user uploads (served at /uploads, gitignored except .gitkeep)
 │   ├── dist/                     built admin dashboard (frontend build output, gitignored)
@@ -55,8 +56,14 @@ e-comerce-single-user/
         ├── components/layout/    AdminLayout.tsx (sidebar, topbar with admin + sign out, mobile drawer)
         ├── components/auth/      RequireAdmin.tsx (redirects to /auth/admin/login)
         ├── components/ui/        DataTable.tsx, PageHeader.tsx, Badge.tsx, ModulePlaceholder.tsx
-        ├── pages/                PublicLandingPage, AdminLoginPage, DashboardPage, ProductsPage,
-        │                         CategoriesPage, OrdersPage, CustomersPage, SettingsPage, NotFoundPage
+        ├── storefront/           IKI-look storefront: StorefrontApp, Header (search, All Departments,
+        │                         mobile drawer), Hero (departments panel + slider + promos), ProductCard,
+        │                         Footer, site.ts (brand content + formatSh), storefront.css (generated)
+        ├── pages/                PublicLandingPage (lazy-loads StorefrontApp), AdminLoginPage, DashboardPage,
+        │                         ProductsPage, CategoriesPage (full CRUD), OrdersPage, CustomersPage,
+        │                         SettingsPage, NotFoundPage
+└── tools/
+    └── scope-iki-css.cjs       regenerates frontend/src/storefront/storefront.css from the IKI stylesheet
         └── styles.css            design system (dark sidebar, yellow accent, cards, table, responsive)
 ```
 
@@ -145,10 +152,18 @@ The pool is created lazily, so the API still boots (and fails readiness honestly
 | POST | `/api/v1/auth/admin/login` | public | `{ email, password }` → `{ token, tokenType: "Bearer", expiresIn, user }` |
 | GET | `/api/v1/auth/admin/me` | admin | current admin from the bearer token |
 | POST | `/api/v1/auth/admin/logout` | admin | stateless; client discards the token |
-| GET | `/api/v1/storefront/products` | public | **published only**; `limit` (default 8, max 48), `page`, `search`, `category_id`, `sort` (`created_at`\|`name`\|`price`) |
-| GET | `/api/v1/storefront/categories` | public | active categories with published product counts |
+| GET | `/api/v1/storefront/products` | public | **published only**; `limit` (default 8, max 60), `page`, `search`, `category` (slug, includes its subcategories) or `category_id`, `on_sale=1`, `featured=1`, `sort` (`created_at`\|`name`\|`price`\|`featured`) |
+| GET | `/api/v1/storefront/categories` | public | active categories (flat, with `parentId`) + published counts |
 | GET | `/api/v1/products` | admin | paginated list. Query: `page` (default 1), `limit` (default 10, max 100), `search` (name/sku/slug), `status` (`draft`\|`published`), `category_id`, `sort` (`created_at`\|`updated_at`\|`name`\|`price`\|`stock`\|`status`), `order` (`asc`\|`desc`) |
 | GET | `/api/v1/categories` | admin | categories with `productCount` / `publishedCount` |
+| POST | `/api/v1/categories` | admin | create — `{ name*, slug?, description?, parent_id?, is_active?, sort_order? }` (`201`) |
+| PATCH/PUT | `/api/v1/categories/:id` | admin | partial update; slug auto-slugged/unique when omitted on create |
+| DELETE | `/api/v1/categories/:id` | admin | `409 CATEGORY_IN_USE` while products exist, `409 CATEGORY_HAS_CHILDREN` while subcategories exist |
+
+Category rules: two levels only (department → subcategory); parent must be a top-level category and can't be
+the category itself or one of its children; a department that has subcategories can't be moved under another
+department; slugs are lowercase-hyphen (`a-z0-9-`), auto-generated from the name with a numeric suffix on
+collision and `409 SLUG_TAKEN` when an explicit slug collides; validation errors are `422 VALIDATION_ERROR`.
 
 Admin routes require `Authorization: Bearer <token>`; missing/invalid/expired tokens answer
 `401` with the standard error envelope (`UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`).
@@ -181,9 +196,17 @@ All DATETIME columns store UTC (`SET time_zone = '+00:00'` on every pooled conne
 Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` → dashboard, `/admin/products`,
 `/admin/categories`, `/admin/orders`, `/admin/customers`, `/admin/settings` (all protected by `RequireAdmin`).
 
-- **Public landing** — dark hero with live store stats, category cards, a featured-products grid fed by
-  `/api/v1/storefront/*` (published products only), "Why shop with us" cards, an admin CTA and footer.
-  Fully responsive; Admin login button links to `/auth/admin/login`.
+- **Public landing (IKI Group storefront look)** — `src/storefront/*` mirrors the `iki-group-ecommerce`
+  home page: IKI topbar (WhatsApp, email, Instagram, TZS, Admin login) → header (IKI logo, rounded yellow
+  search with suggestions + category select, cart indicator, Admin login button) → nav row (`All Departments`
+  yellow button with a scrollable dropdown listing every department and subcategory, SuperDeals + department
+  links + Featured Brands + free-delivery note) → hero grid (departments panel + 3-slide hero slider using
+  IKI brand art) → 3 promo tiles → `Special Offer` card (best discount, countdown) + Featured / On Sale /
+  New Arrivals tabbed grid → Best Deals block → full `#products` grid (12 per page, Load more, published
+  products only) with live search, category and on-sale filters → brand strip → IKI footer with contact
+  info, category links, payment icons. Prices use the `Sh 1,100,000` format (`formatSh`), not admin `TSh`.
+  All data comes from `/api/v1/storefront/*`; assets live in `frontend/public/storefront/` + `/iki-logo.png`.
+  The landing is lazy-loaded (`React.lazy`) so its CSS/JS sits in separate chunks from the admin.
 - **Admin login** — split screen with brand panel + email/password form, show/hide password, inline error
   alert on bad credentials, redirects back to the page you originally asked for (`state.from`), and skips the
   form when a valid token already exists. The token lives in `localStorage` (`ecom_admin_token_v1`) and is sent
@@ -196,18 +219,26 @@ Routes: `/` (public landing) · `/auth/admin/login` (admin sign in) · `/admin` 
   - sortable columns (product name, price, stock, created date) via the API's whitelisted sort
   - loading / empty / error states; stale-while-refetch keeps the previous page visible while loading
   - Add / Edit / Delete buttons are present but disabled until the CRUD step
-- **Categories** — table of categories with live product counts and active status.
+- **Categories (full CRUD)** — tree-ordered table (departments followed by their subcategories) with
+  parent, slug, published/total products, status, sort order and created date. **Add category** opens a
+  modal form (name, auto slug preview, parent select limited to root departments, sort order, Active toggle,
+  description) that calls `POST /api/v1/categories` and refreshes the table + storefront queries; row
+  actions edit (`PATCH`) and delete (`DELETE`). Delete asks for confirmation and refuses client-side with a
+  clear reason when the category still has products or subcategories, mirroring the API's 409s. Created
+  categories appear immediately in the storefront `All Departments` dropdown, footer and mobile drawer.
+  The 34 IKI categories (5 departments + 29 subcategories) were imported with `npm run categories:import-iki`
+  (`api/scripts/import-iki-categories.js`, reads `../iki-group-ecommerce/server/data/categories.json`;
+  matches existing rows by slug then name so it is safe to re-run).
 - **Orders / Customers / Settings** — placeholder panels describing what will be built next.
 - `VITE_API_BASE_URL` can override the default `/api/v1` base URL (public build-time value only).
 
 ## 6. Next steps
 
-1. **Products CRUD** — create/edit/delete/publish endpoints, slug + SKU handling, **multiple image upload** (multer → `api/uploads/products/`, `product_images` rows, primary image + ordering), admin form in the frontend.
-2. **Categories CRUD** — create/edit/delete (with reassignment guard), ordering and active toggle.
-3. **Orders & customers** — schema (orders, order_items, customers), list + detail views, status management.
-4. **Store settings** — store profile, currency, delivery/payment settings.
-5. **Storefront expansion** — product pages, category browse, search, cart + checkout on top of `/api/v1/storefront`.
-6. **Auth hardening** — move the token to an httpOnly cookie (or add refresh tokens), add login rate limiting and a change-password screen in Settings.
+1. **Products CRUD** — create/edit/delete/publish endpoints, slug + SKU handling, **multiple image upload** (multer → `api/uploads/products/`, `product_images` rows, primary image + ordering), admin form in the frontend. Assigning products to the new subcategories will also populate their storefront counts.
+2. **Orders & customers** — schema (orders, order_items, customers), list + detail views, status management.
+3. **Store settings** — store profile, currency, delivery/payment settings.
+4. **Storefront expansion** — product detail pages, category landing pages, cart + checkout on top of `/api/v1/storefront` (the IKI storefront is the reference).
+5. **Auth hardening** — move the token to an httpOnly cookie (or add refresh tokens), add login rate limiting and a change-password screen in Settings.
 
 ---
 

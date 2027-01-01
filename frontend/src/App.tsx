@@ -1,7 +1,8 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import AdminLayout from '@/components/layout/AdminLayout';
 import RequireAdmin from '@/components/auth/RequireAdmin';
-import PublicLandingPage from '@/pages/PublicLandingPage';
+const PublicLandingPage = lazy(() => import('@/pages/PublicLandingPage'));
 import AdminLoginPage from '@/pages/AdminLoginPage';
 import DashboardPage from '@/pages/DashboardPage';
 import ProductsPage from '@/pages/ProductsPage';
@@ -15,7 +16,14 @@ export default function App() {
   return (
     <Routes>
       {/* Public storefront landing */}
-      <Route path="/" element={<PublicLandingPage />} />
+      <Route
+        path="/"
+        element={
+          <Suspense fallback={null}>
+            <PublicLandingPage />
+          </Suspense>
+        }
+      />
 
       {/* Admin login */}
       <Route path="/auth/admin/login" element={<AdminLoginPage />} />

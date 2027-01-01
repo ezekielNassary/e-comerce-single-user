@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "e-comerce-single-user API — Node.js + Express + MySQL (routes → controllers → services → models)",
+  "description": "e-comerce-single-user API \u2014 Node.js + Express + MySQL (routes \u2192 controllers \u2192 services \u2192 models)",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
@@ -12,7 +12,8 @@
     "health": "node scripts/health-check.js",
     "db:setup": "node scripts/db-setup.js",
     "seed": "node scripts/seed.js",
-    "admin:create": "node scripts/create-admin.js"
+    "admin:create": "node scripts/create-admin.js",
+    "categories:import-iki": "node scripts/import-iki-categories.js"
   },
   "engines": {
     "node": ">=20"

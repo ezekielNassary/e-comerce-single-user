@@ -5,8 +5,11 @@ export interface StorefrontProductParams {
   limit?: number;
   page?: number;
   search?: string;
+  category?: string | null;
   categoryId?: number | null;
-  sort?: 'created_at' | 'name' | 'price';
+  onSale?: boolean;
+  featured?: boolean;
+  sort?: 'created_at' | 'name' | 'price' | 'featured';
   order?: 'asc' | 'desc';
 }
 
@@ -19,7 +22,10 @@ export function fetchStorefrontProducts(
     limit: params.limit,
     page: params.page,
     search: params.search,
+    category: params.category ?? undefined,
     category_id: params.categoryId ?? undefined,
+    on_sale: params.onSale ? 1 : undefined,
+    featured: params.featured ? 1 : undefined,
     sort: params.sort,
     order: params.order,
   };

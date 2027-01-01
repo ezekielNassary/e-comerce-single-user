@@ -7,6 +7,7 @@ import {
 import { fetchAdminMe, loginAdmin } from '@/api/auth';
 import { ApiError } from '@/api/http';
 import { clearToken, getToken, setToken } from '@/lib/auth';
+import logoImg from '@/assets/iki_logo.png';
 
 interface LocationState {
   from?: string;
@@ -26,7 +27,7 @@ export default function AdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
-    document.title = 'Admin sign in — e-comerce-single-user';
+    document.title = 'Admin sign in — IKI Group';
   }, []);
 
   // A token that is still valid? Skip the form and go straight to the admin area.
@@ -72,15 +73,15 @@ export default function AdminLoginPage() {
     <div className="auth-page">
       <aside className="auth-art">
         <Link to="/" className="auth-brand">
-          <span className="brand-mark">S</span>
+          <img src={logoImg} alt="IKI Group" className="auth-brand__logo" />
           <span>
-            <strong>Store Admin</strong>
-            <small>single-user commerce</small>
+            <strong>IKI Group</strong>
+            <small>store admin</small>
           </span>
         </Link>
 
         <div className="auth-art__body">
-          <span className="auth-art__eyebrow">Admin access</span>
+          <span className="auth-art__eyebrow">IKI Group · Admin access</span>
           <h1>Everything in your store, behind one secure door.</h1>
           <p>
             Products, categories, orders and settings — managed from a single dashboard
@@ -101,8 +102,8 @@ export default function AdminLoginPage() {
       <section className="auth-panel">
         <div className="auth-panel__top">
           <Link to="/" className="auth-mobile-brand">
-            <span className="brand-mark">S</span>
-            <strong>Store</strong>
+            <img src={logoImg} alt="IKI Group" className="auth-mobile-brand__logo" />
+            <strong>IKI Group</strong>
           </Link>
         </div>
 

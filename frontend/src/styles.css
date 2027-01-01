@@ -773,3 +773,92 @@ h1, h2, h3, h4 { margin: 0; color: var(--ink); }
   .cat-grid { grid-template-columns: minmax(0, 1fr); }
   .auth-card__head h2 { font-size: 25px; }
 }
+
+/* ==========================================================================
+   Dialogs + forms (admin CRUD modals)
+   ========================================================================== */
+
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 130;
+  display: grid; place-items: center; padding: 20px;
+  background: rgba(8, 15, 30, 0.55); backdrop-filter: blur(3px);
+  animation: modal-fade 0.15s ease;
+}
+.modal {
+  width: min(560px, 100%); max-height: calc(100vh - 40px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border-radius: 16px;
+  box-shadow: 0 30px 70px rgba(8, 15, 30, 0.35);
+  animation: modal-in 0.18s ease;
+}
+.modal--sm { width: min(440px, 100%); }
+.modal__head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+  padding: 20px 22px 14px; border-bottom: 1px solid var(--line-soft);
+}
+.modal__head h3 { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
+.modal__head p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.modal__body { padding: 18px 22px; overflow-y: auto; display: grid; gap: 14px; }
+.modal__text { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--text); }
+.modal__foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+  padding: 14px 22px 18px; border-top: 1px solid var(--line-soft); background: var(--surface-2);
+}
+@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+.form-grid { display: grid; gap: 14px; }
+.form-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: end; }
+.form-row { display: grid; gap: 6px; }
+.form-row > span { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.form-row > span em { color: var(--red); font-style: normal; }
+.form-row > span small { font-weight: 400; color: var(--muted-2); font-size: 11.5px; }
+.form-row input, .form-row select, .form-row textarea {
+  width: 100%; height: 42px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink); font-size: 13.5px; font-family: inherit;
+  outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.form-row textarea { height: auto; min-height: 84px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+.form-row input::placeholder, .form-row textarea::placeholder { color: var(--muted-2); }
+.form-row input:focus, .form-row select:focus, .form-row textarea:focus {
+  border-color: var(--accent-strong); box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.22);
+}
+.form-row select:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
+.form-hint { font-size: 11.5px; color: var(--muted-2); line-height: 1.45; }
+.form-check {
+  display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); cursor: pointer;
+}
+.form-check input { width: 16px; height: 16px; flex: none; accent-color: var(--accent-strong); }
+.form-check span { display: grid; gap: 0; line-height: 1.2; }
+.form-check strong { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.form-check small { font-size: 11px; color: var(--muted-2); }
+
+.btn--danger { background: #dc2626; border-color: #b91c1c; color: #fff; }
+.btn--danger:hover:not(:disabled) { background: #b91c1c; }
+.alert--success { border-color: var(--green-line); background: var(--green-bg); color: var(--green); }
+.alert--success strong, .alert--success span { color: inherit; }
+
+.cell-stack strong.cat-row__root { font-weight: 700; }
+.cell-stack strong.cat-row__child { font-weight: 500; color: var(--ink-2); }
+.cell-stack strong.cat-row__child span { color: var(--muted-2); }
+
+@media (max-width: 560px) {
+  .form-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .modal__foot { flex-direction: column-reverse; align-items: stretch; }
+  .modal__foot .btn { width: 100%; }
+}
+
+/* ---- IKI Group logo branding (login, boot, sidebar) ---- */
+.auth-brand__logo { height: 46px; width: auto; background: #fff; padding: 6px 10px; border-radius: 10px; }
+.auth-mobile-brand__logo { height: 40px; width: auto; background: #fff; padding: 5px 8px; border-radius: 9px; box-shadow: 0 0 0 1px var(--line); }
+.boot-screen__logo-img { height: 58px; width: auto; background: #fff; padding: 9px 14px; border-radius: 14px; }
+.sidebar__logo { height: 38px; width: auto; background: #fff; padding: 5px 9px; border-radius: 10px; flex: none; }
+
+/* ---- storefront: full department dropdown with subcategories ---- */
+.sf-app .dept-dropdown { max-height: min(74vh, 600px); overflow-y: auto; }
+.sf-app .dept-dropdown ul li ul.dept-dropdown__sub { padding: 0 0 4px 30px; }
+.sf-app .dept-dropdown ul li ul.dept-dropdown__sub li a { padding: 7px 12px; font-size: 12.5px; color: var(--text); font-weight: 500; }
+.sf-app .dept-dropdown ul li ul.dept-dropdown__sub li a:hover { padding-left: 16px; color: var(--ink-strong); }
+.sf-app .dept-dropdown ul li ul.dept-dropdown__sub li a.is-current { color: var(--ink-strong); background: var(--surface-2); font-weight: 700; }

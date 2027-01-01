@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchAdminMe } from '@/api/auth';
 import { clearToken, getToken } from '@/lib/auth';
+import logoImg from '@/assets/iki_logo.png';
 
 /**
  * Protects the admin area: without a valid bearer token the visitor is sent to
@@ -32,7 +33,7 @@ export default function RequireAdmin({ children }: { children: ReactNode }) {
     return (
       <div className="boot-screen" role="status" aria-live="polite">
         <div className="boot-screen__logo">
-          <span className="brand-mark">S</span>
+          <img src={logoImg} alt="IKI Group" className="boot-screen__logo-img" />
         </div>
         <p className="boot-screen__text">Checking your session…</p>
       </div>

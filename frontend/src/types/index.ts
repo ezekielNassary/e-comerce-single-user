@@ -56,6 +56,16 @@ export interface CategoryListResponse {
   data: Category[];
 }
 
+export interface CategoryInput {
+  name: string;
+  slug?: string;
+  description?: string | null;
+  image?: string | null;
+  parent_id?: number | null;
+  is_active?: boolean;
+  sort_order?: number;
+}
+
 export interface AdminUser {
   id: number;
   name: string;
@@ -73,11 +83,13 @@ export interface LoginResponse {
 
 export interface StorefrontCategory {
   id: number;
+  parentId: number | null;
   name: string;
   slug: string;
   description: string | null;
   image: string | null;
   productCount: number;
+  sortOrder: number;
   createdAt: string;
 }
 

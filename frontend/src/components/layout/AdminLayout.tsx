@@ -9,6 +9,7 @@ import { fetchServiceStatus } from '@/api/catalog';
 import { fetchAdminMe, logoutAdmin } from '@/api/auth';
 import { clearToken } from '@/lib/auth';
 import { initials } from '@/lib/format';
+import logoImg from '@/assets/iki_logo.png';
 
 interface NavItem {
   to: string;
@@ -79,6 +80,7 @@ export default function AdminLayout() {
 
   useEffect(() => {
     setMobileOpen(false);
+    document.title = `${pageTitle(location.pathname)} — IKI Group Admin`;
   }, [location.pathname]);
 
   useEffect(() => {
@@ -107,10 +109,10 @@ export default function AdminLayout() {
 
       <aside className={`sidebar ${mobileOpen ? 'is-open' : ''}`}>
         <div className="sidebar__brand">
-          <div className="brand-mark" aria-hidden="true">S</div>
+          <img src={logoImg} alt="IKI Group" className="sidebar__logo" />
           <div className="brand-text">
-            <strong>Store Admin</strong>
-            <span>single-user commerce</span>
+            <strong>IKI Group</strong>
+            <span>store admin</span>
           </div>
           <button type="button" className="icon-btn sidebar__close" onClick={() => setMobileOpen(false)} aria-label="Close navigation">
             <X size={18} />
